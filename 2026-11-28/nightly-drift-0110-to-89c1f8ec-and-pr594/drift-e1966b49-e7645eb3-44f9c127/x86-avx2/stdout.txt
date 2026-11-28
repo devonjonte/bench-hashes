@@ -1,0 +1,16 @@
+nightly-drift: host=bench-zen3 bench=523e5c96126cf9cc2767e50095bf9e2abbf27abf base=e1966b498bc769db3d51451a4ddc8188a19ed593 target=e7645eb3f985ac3a6a96471d8a403cf0fd5cad5b
+regress: old side: bench 523e5c96126c clean; servil e1966b498bc7 clean
+regress: new side: bench 523e5c96126c clean; servil e7645eb3f985 clean
+regress: no cell slower
+regress: instructions moved beyond +0.5% in 4 level cells, suspects first: blake3-servil-st|solo|ManyMessages|1 -4.9%; blake3-servil-st|solo|BriefIdleManyMessages|1 -4.7%; blake3-servil-st|solo|IdleManyMessages|1 -4.5%; blake3-servil-st|solo|LentIncrementalMessage|64 B +0.8%
+regress: suspects: blake3-servil-st|solo|ManyMessages|1;blake3-servil-mt|shared-one-cache|Collection|git objects;blake3-servil-st|solo|BriefIdleManyMessages|1;blake3-servil-st|solo|IdleOneMessage|64 B;blake3-servil-st|solo|IdleManyMessages|1;blake3-servil-mt|solo|IdleOneMessage|64 B;blake3-servil-st|solo|LentIncrementalMessage|64 B;blake3-servil-mt|shared-two-caches|ContinuousKeyedMessages|4 KiB
+regress: pipeline lifecycle (4096 rooms, 4 pairs): wall 7.77 -> 8.32 ms; peak RSS 11.3 -> 11.3 MiB (level)
+regress: power during the check: mains power, no battery, CPU frequency governor performance
+regress: old side: bench 523e5c96126c clean; servil e1966b498bc7 clean
+regress: new side: bench 523e5c96126c clean; servil e7645eb3f985 clean
+  faster blake3-servil-st|solo|ManyMessages|1: -7.1% (the pairs' geometric mean; 64 pairs, from -31.7% to +24.3%: -14.3% -4.9% +1.8% +0.5% -11.8% -5.4% +4.5% -5.0% -0.8% +1.1% -26.5% +6.8% -4.7% -3.3% +20.4% +10.2% -20.4% -10.8% -3.3% -10.1% +11.0% -3.2% -31.7% -7.9% -3.0% -15.7% +1.0% -8.5% -13.9% -7.4% -22.1% -23.9% +1.0% -5.1% -5.6% +9.7% -11.7% -7.1% -10.1% -20.7% +24.3% -12.8% -9.6% -0.4% -10.1% -6.7% +1.8% -22.5% -23.7% -16.3% -22.6% -12.5% +6.6% -17.6% -9.1% -15.0% -11.4% +6.7% +1.7% +6.3% -3.1% -13.1% -13.7% +12.5%) [cycles -3.9%, instructions -4.6%, cache misses -10.4%]
+regress: no cell slower
+regress: instructions moved beyond +0.5% in 4 level cells, suspects first: blake3-servil-st|solo|ManyMessages|1 -4.6%; blake3-servil-st|solo|BriefIdleManyMessages|1 -4.5%; blake3-servil-st|solo|IdleManyMessages|1 -4.5%; blake3-servil-st|solo|LentIncrementalMessage|64 B +0.8%
+regress: suspects: blake3-servil-st|solo|BriefIdleManyMessages|1;blake3-servil-st|solo|IdleManyMessages|1;blake3-servil-st|solo|LentIncrementalMessage|64 B
+regress: power during the check: mains power, no battery, CPU frequency governor performance
+nightly-drift: stage=stage 2 (kept-drift/second) verdict=no regression (exit 0)

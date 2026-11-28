@@ -1,0 +1,9 @@
+nightly-drift: host=electric-rhino bench=523e5c96126cf9cc2767e50095bf9e2abbf27abf base=45a23f074c045ba970b00cd1a96d568fee8f7138 target=e7645eb3f985ac3a6a96471d8a403cf0fd5cad5b
+regress: old side: bench 523e5c96126c clean; servil 45a23f074c04 clean
+regress: new side: bench 523e5c96126c clean; servil e7645eb3f985 clean
+  SLOWER blake3-servil-mt|solo|BriefIdleOneMessage|2 MiB: +52.4% (the pairs' geometric mean; 4 pairs, from +47.8% to +55.6%: +47.8% +55.6% +54.6% +51.8%) [cycles +53.3%, instructions -19.8%, cache misses +4.9%]
+  SLOWER blake3-servil-mt|solo|BriefIdleOneMessage|3 MiB: +53.1% (the pairs' geometric mean; 4 pairs, from +50.6% to +56.2%: +50.6% +56.2% +55.1% +50.7%) [cycles +53.2%, instructions -16.6%, cache misses +2.8%]
+regress: REGRESSION: 2 cells slower
+regress: pipeline lifecycle (4096 rooms, 4 pairs): wall 2.08 -> 2.23 ms; peak RSS 11.6 -> 11.6 MiB (level)
+regress: power during the check: mains power, no battery, CPU frequency governor performance, energy-performance preference performance
+nightly-drift: stage=stage 1 (kept-drift) verdict=REGRESSION (exit 1)
