@@ -1,0 +1,100 @@
+=== HOST INFO ===
+Linux bench-zen3 7.0.0-42-generic #42-Ubuntu SMP PREEMPT_DYNAMIC Thu Oct 15 08:06:44 UTC 2026 x86_64 GNU/Linux
+Architecture:                            x86_64
+CPU(s):                                  96
+Model name:                              AMD EPYC 7443 24-Core Processor
+Flags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good nopl xtopology nonstop_tsc cpuid extd_apicid aperfmperf rapl pni pclmulqdq monitor ssse3 fma cx16 pcid sse4_1 sse4_2 movbe popcnt aes xsave avx f16c rdrand lahf_lm cmp_legacy svm extapic cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw ibs skinit wdt tce topoext perfctr_core perfctr_nb bpext perfctr_llc mwaitx cpb cat_l3 cdp_l3 hw_pstate ssbd mba ibrs ibpb stibp vmmcall fsgsbase bmi1 avx2 smep bmi2 erms invpcid cqm rdt_a rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves cqm_llc cqm_occup_llc cqm_mbm_total cqm_mbm_local user_shstk clzero irperf xsaveerptr rdpru wbnoinvd amd_ppin brs arat npt lbrv svm_lock nrip_save tsc_scale vmcb_clean flushbyasid decodeassists pausefilter pfthreshold v_vmsave_vmload vgif v_spec_ctrl umip pku ospke vaes vpclmulqdq rdpid overflow_recov succor smca fsrm sev sev_es sev_snp debug_swap
+NUMA node0 CPU(s):                       0-23,48-71
+NUMA node1 CPU(s):                       24-47,72-95
+rustc 1.99.1 (58cf8f9c3 2026-10-13)
+
+=== [1/3] BLINCS-144 (PID = 0x57, blincs144-pid57 @ e2c494f9865b, blake3-servil-core 0.14.0) ===
+e2c494f9865b2ca4a6356c67751a06d028524d1f
+wall clock: CLOCK_MONOTONIC_RAW (stops during suspend; the raw counter, no NTP slew)
+counter overhead: P 228 cycles, 226 instructions (the median of 1,001 brackets around no work, two counts reads each)
+from_seed (keygen/load)       378.40 ms  (n=10   )   1465277170 cyc   4523370058 ins  3.09 IPC  3873 MHz (0% E)
+sign slice 64 B                19.06 ms  (n=96   )     73815679 cyc    219339230 ins  2.97 IPC  3874 MHz (0% E)
+verify slice 64 B               77.7 us  (n=15492)       301060 cyc       977948 ins  3.25 IPC  3876 MHz (0% E)
+imprint_with 64 B              19.06 ms  (n=80   )     73813586 cyc    219341882 ins  2.97 IPC  3873 MHz (0% E)
+verify_with 64 B                77.6 us  (n=12910)       300742 cyc       978243 ins  3.25 IPC  3877 MHz (0% E)
+sign slice 1 KiB               19.04 ms  (n=96   )     73716814 cyc    219359857 ins  2.98 IPC  3873 MHz (0% E)
+verify slice 1 KiB              80.9 us  (n=14868)       313565 cyc      1010560 ins  3.22 IPC  3876 MHz (0% E)
+sign slice 64 KiB              19.13 ms  (n=96   )     74078917 cyc    219837795 ins  2.97 IPC  3873 MHz (0% E)      3 MB/s
+verify slice 64 KiB             92.2 us  (n=13032)       357188 cyc      1162283 ins  3.25 IPC  3875 MHz (0% E)    711 MB/s
+sign slice 256 KiB             19.18 ms  (n=96   )     74345170 cyc    221331671 ins  2.98 IPC  3876 MHz (0% E)     14 MB/s
+verify slice 256 KiB           130.1 us  (n=9240 )       504582 cyc      1652906 ins  3.28 IPC  3878 MHz (0% E)   2015 MB/s
+imprint_with 256 KiB           19.25 ms  (n=80   )     74649980 cyc    222212203 ins  2.98 IPC  3877 MHz (0% E)     14 MB/s
+verify_with 256 KiB            138.4 us  (n=7220 )       536936 cyc      1720482 ins  3.20 IPC  3878 MHz (0% E)   1894 MB/s
+sign slice 1 MiB               20.64 ms  (n=96   )     76554323 cyc    227306940 ins  2.97 IPC  3708 MHz (0% E)     51 MB/s
+verify slice 1 MiB             292.5 us  (n=4140 )      1132238 cyc      3668421 ins  3.24 IPC  3872 MHz (0% E)   3585 MB/s
+imprint_with 1 MiB             20.93 ms  (n=80   )     77642168 cyc    230751356 ins  2.97 IPC  3710 MHz (0% E)     50 MB/s
+verify_with 1 MiB              320.3 us  (n=3130 )      1241371 cyc      3920576 ins  3.16 IPC  3876 MHz (0% E)   3274 MB/s
+sign slice 16 MiB              29.45 ms  (n=72   )    114108741 cyc    346798174 ins  3.04 IPC  3875 MHz (0% E)    570 MB/s
+verify slice 16 MiB             3.51 ms  (n=348  )     13602466 cyc     43497511 ins  3.20 IPC  3875 MHz (0% E)   4779 MB/s
+sign slice 100 MiB             96.02 ms  (n=24   )    372223275 cyc   1015948525 ins  2.73 IPC  3877 MHz (0% E)   1092 MB/s
+verify slice 100 MiB           25.53 ms  (n=48   )     98997525 cyc    266490591 ins  2.69 IPC  3877 MHz (0% E)   4107 MB/s
+imprint_with 100 MiB          121.01 ms  (n=20   )    469269484 cyc   1355880854 ins  2.89 IPC  3878 MHz (0% E)    866 MB/s
+verify_with 100 MiB            28.64 ms  (n=40   )    111025867 cyc    290611906 ins  2.62 IPC  3877 MHz (0% E)   3661 MB/s
+Randomness::initialize          26.6 us  (n=18450)        10312 cyc        17755 ins  1.72 IPC   391 MHz (0% E)
+
+=== [2/3] BLINCS-128 (PID = 0x56, blincs-q40-pid56 @ f49f09ca4729, blake3-servil-core 0.13.0) ===
+f49f09ca472912c8091516c16324dfba59405112
+wall clock: CLOCK_MONOTONIC_RAW (stops during suspend; the raw counter, no NTP slew)
+counter overhead: P 227 cycles, 219 instructions (the median of 1,001 brackets around no work, two counts reads each)
+from_seed (keygen/load)       311.31 ms  (n=10   )   1203495149 cyc   3537341237 ins  2.94 IPC  3866 MHz (0% E)
+sign slice 64 B                12.70 ms  (n=144  )     47009846 cyc    137585264 ins  2.93 IPC  3701 MHz (0% E)
+verify slice 64 B               59.6 us  (n=20184)       230864 cyc       671507 ins  2.91 IPC  3876 MHz (0% E)
+imprint_with 64 B              12.70 ms  (n=120  )     47012474 cyc    137584001 ins  2.93 IPC  3701 MHz (0% E)
+verify_with 64 B                59.5 us  (n=16790)       230760 cyc       671676 ins  2.91 IPC  3876 MHz (0% E)
+sign slice 1 KiB               12.71 ms  (n=144  )     47022199 cyc    137605263 ins  2.93 IPC  3701 MHz (0% E)
+verify slice 1 KiB              62.1 us  (n=19356)       240745 cyc       693829 ins  2.88 IPC  3875 MHz (0% E)
+sign slice 64 KiB              12.76 ms  (n=144  )     47226038 cyc    138083094 ins  2.92 IPC  3701 MHz (0% E)      5 MB/s
+verify slice 64 KiB             69.1 us  (n=17388)       267716 cyc       799759 ins  2.99 IPC  3876 MHz (0% E)    949 MB/s
+sign slice 256 KiB             12.86 ms  (n=144  )     47640713 cyc    139569974 ins  2.93 IPC  3704 MHz (0% E)     20 MB/s
+verify slice 256 KiB           111.5 us  (n=10776)       432137 cyc      1340837 ins  3.10 IPC  3876 MHz (0% E)   2351 MB/s
+imprint_with 256 KiB           12.83 ms  (n=120  )     47486692 cyc    139036751 ins  2.93 IPC  3703 MHz (0% E)     20 MB/s
+verify_with 256 KiB            119.9 us  (n=8360 )       464652 cyc      1407859 ins  3.03 IPC  3876 MHz (0% E)   2187 MB/s
+sign slice 1 MiB               13.25 ms  (n=144  )     49448150 cyc    145516481 ins  2.94 IPC  3733 MHz (0% E)     79 MB/s
+verify slice 1 MiB             265.9 us  (n=4524 )      1030004 cyc      3313366 ins  3.22 IPC  3874 MHz (0% E)   3944 MB/s
+imprint_with 1 MiB             13.19 ms  (n=120  )     48922845 cyc    143375523 ins  2.93 IPC  3709 MHz (0% E)     79 MB/s
+verify_with 1 MiB              299.4 us  (n=3340 )      1159668 cyc      3563997 ins  3.07 IPC  3873 MHz (0% E)   3502 MB/s
+sign slice 16 MiB              22.23 ms  (n=84   )     86143413 cyc    264540415 ins  3.07 IPC  3876 MHz (0% E)    755 MB/s
+verify slice 16 MiB             3.43 ms  (n=348  )     13282174 cyc     43008278 ins  3.24 IPC  3871 MHz (0% E)   4890 MB/s
+sign slice 100 MiB             87.57 ms  (n=24   )    338809740 cyc    930982309 ins  2.75 IPC  3869 MHz (0% E)   1197 MB/s
+verify slice 100 MiB           25.15 ms  (n=48   )     97324258 cyc    265178005 ins  2.72 IPC  3870 MHz (0% E)   4170 MB/s
+imprint_with 100 MiB           69.00 ms  (n=30   )    267071287 cyc    714680168 ins  2.68 IPC  3871 MHz (0% E)   1520 MB/s
+verify_with 100 MiB            28.72 ms  (n=40   )    111074506 cyc    289156305 ins  2.60 IPC  3868 MHz (0% E)   3651 MB/s
+Randomness::initialize          26.5 us  (n=18510)        10025 cyc        16870 ins  1.68 IPC   382 MHz (0% E)
+
+=== [3/3] BLINCS-128 (PID = 0x56, blincs-q40-pid56 @ f49f09ca4729 + blake3-servil-core 0.14.0) ===
+name = "blake3-servil-core"
+version = "0.14.0+e639307ba389f1531b964764405094269eee6373"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+wall clock: CLOCK_MONOTONIC_RAW (stops during suspend; the raw counter, no NTP slew)
+counter overhead: P 229 cycles, 219 instructions (the median of 1,001 brackets around no work, two counts reads each)
+from_seed (keygen/load)       311.37 ms  (n=10   )   1203500370 cyc   3537715676 ins  2.94 IPC  3865 MHz (0% E)
+sign slice 64 B                12.72 ms  (n=144  )     47019364 cyc    137598064 ins  2.93 IPC  3697 MHz (0% E)
+verify slice 64 B               57.7 us  (n=20808)       223554 cyc       645314 ins  2.89 IPC  3876 MHz (0% E)
+imprint_with 64 B              12.69 ms  (n=120  )     46974158 cyc    137596589 ins  2.93 IPC  3701 MHz (0% E)
+verify_with 64 B                57.6 us  (n=17330)       223225 cyc       645518 ins  2.89 IPC  3876 MHz (0% E)
+sign slice 1 KiB               12.70 ms  (n=144  )     46981237 cyc    137619279 ins  2.93 IPC  3701 MHz (0% E)
+verify slice 1 KiB              58.4 us  (n=20544)       226452 cyc       650844 ins  2.87 IPC  3876 MHz (0% E)
+sign slice 64 KiB              12.74 ms  (n=144  )     47151862 cyc    138096863 ins  2.93 IPC  3701 MHz (0% E)      5 MB/s
+verify slice 64 KiB             68.6 us  (n=17484)       265993 cyc       788765 ins  2.97 IPC  3877 MHz (0% E)    955 MB/s
+sign slice 256 KiB             12.86 ms  (n=144  )     47607070 cyc    139590820 ins  2.93 IPC  3702 MHz (0% E)     20 MB/s
+verify slice 256 KiB           108.5 us  (n=11076)       420138 cyc      1302344 ins  3.10 IPC  3874 MHz (0% E)   2417 MB/s
+imprint_with 256 KiB           12.83 ms  (n=120  )     47479391 cyc    139056582 ins  2.93 IPC  3700 MHz (0% E)     20 MB/s
+verify_with 256 KiB            116.5 us  (n=8580 )       451210 cyc      1369453 ins  3.04 IPC  3874 MHz (0% E)   2250 MB/s
+sign slice 1 MiB               13.25 ms  (n=144  )     49429804 cyc    145568582 ins  2.94 IPC  3730 MHz (0% E)     79 MB/s
+verify slice 1 MiB             270.7 us  (n=4428 )      1048784 cyc      3333256 ins  3.18 IPC  3874 MHz (0% E)   3873 MB/s
+imprint_with 1 MiB             13.21 ms  (n=120  )     48887173 cyc    143410536 ins  2.93 IPC  3703 MHz (0% E)     79 MB/s
+verify_with 1 MiB              300.8 us  (n=3330 )      1165121 cyc      3583791 ins  3.08 IPC  3874 MHz (0% E)   3486 MB/s
+sign slice 16 MiB              22.32 ms  (n=84   )     86464967 cyc    265067820 ins  3.07 IPC  3875 MHz (0% E)    752 MB/s
+verify slice 16 MiB             3.46 ms  (n=348  )     13384027 cyc     43116733 ins  3.22 IPC  3873 MHz (0% E)   4854 MB/s
+sign slice 100 MiB             86.50 ms  (n=24   )    334672747 cyc    934219163 ins  2.79 IPC  3870 MHz (0% E)   1212 MB/s
+verify slice 100 MiB           24.72 ms  (n=60   )     95648377 cyc    266201162 ins  2.78 IPC  3870 MHz (0% E)   4242 MB/s
+imprint_with 100 MiB           69.11 ms  (n=30   )    267512983 cyc    716819911 ins  2.68 IPC  3871 MHz (0% E)   1517 MB/s
+verify_with 100 MiB            28.45 ms  (n=40   )    110092616 cyc    290168832 ins  2.64 IPC  3869 MHz (0% E)   3685 MB/s
+Randomness::initialize          26.6 us  (n=18250)        10862 cyc        17223 ins  1.59 IPC   412 MHz (0% E)
+
+=== DONE ===
