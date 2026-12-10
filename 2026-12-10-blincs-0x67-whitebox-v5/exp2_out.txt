@@ -1,0 +1,85 @@
+[SELF-TEST] 4-bit exhaustive 2-HR BLAKE3 (5 keys x 2^16 ANF): true max deg = 14, CBDP upper bound = 14
+[SELF-TEST] CBDP soundness verified (CBDP upper bound >= true ANF degree): PASS
+
+Launching 25 exact Sun-Wang-Wang CBDP max-degree jobs across 32 workers (timeout=90s/query)...
+  DONE PRF_S(b=8,m[0..1])       HR=4: SAT(full=64) (0.12s)
+  DONE C1(b=24,m[0..3])         HR=3: SAT(full=128) (0.32s)
+  DONE PRF_S(b=8,m[0..1])       HR=5: SAT(full=64) (0.27s)
+  DONE PRF_S(b=8,m[0..1])       HR=3: SAT(full=64) (0.16s)
+  DONE C1(b=24,m[0..3])         HR=5: SAT(full=128) (0.55s)
+  DONE C1(b=24,m[0..3])         HR=4: SAT(full=128) (0.54s)
+  DONE C2_d||a(b=40,m[0..7])    HR=3: SAT(full=256) (0.52s)
+  DONE C2_d||a(b=40,m[0..7])    HR=4: SAT(full=256) (0.54s)
+  DONE C2_a||d(b=40,m[2..9])    HR=4: SAT(full=256) (0.72s)
+  DONE C2_a||d(b=40,m[2..9])    HR=5: SAT(full=256) (0.46s)
+  DONE h1(b=64,m[0..15])        HR=5: SAT(full=512) (0.83s)
+  DONE C2_d||a(b=40,m[0..7])    HR=5: SAT(full=256) (0.63s)
+  DONE h1(b=64,m[0..15])        HR=4: SAT(full=512) (0.76s)
+  DONE PRF_S(b=8,m[0..1])       HR=1: EXACT_CBDP_UB=63 (UNSAT@64) (1.98s)
+  DONE PRF_S(b=8,m[0..1])       HR=2: EXACT_CBDP_UB=63 (UNSAT@64) (1.87s)
+  DONE C1(b=24,m[0..3])         HR=1: EXACT_CBDP_UB=63 (UNSAT@64) (1.89s)
+  DONE C1(b=24,m[0..3])         HR=2: EXACT_CBDP_UB=126 (UNSAT@127) (2.25s)
+  DONE C2_a||d(b=40,m[2..9])    HR=1: EXACT_CBDP_UB=63 (UNSAT@64) (2.84s)
+  DONE C2_a||d(b=40,m[2..9])    HR=2: EXACT_CBDP_UB=252 (UNSAT@253) (4.27s)
+  DONE C2_a||d(b=40,m[2..9])    HR=3: EXACT_CBDP_UB=255 (UNSAT@256) (4.22s)
+  DONE C2_d||a(b=40,m[0..7])    HR=1: EXACT_CBDP_UB=63 (UNSAT@64) (4.70s)
+  DONE C2_d||a(b=40,m[0..7])    HR=2: EXACT_CBDP_UB=252 (UNSAT@253) (6.66s)
+  DONE h1(b=64,m[0..15])        HR=1: EXACT_CBDP_UB=63 (UNSAT@64) (6.33s)
+  DONE h1(b=64,m[0..15])        HR=3: EXACT_CBDP_UB=509 (UNSAT@510) (16.47s)
+  DONE h1(b=64,m[0..15])        HR=2: EXACT_CBDP_UB=313 (UNSAT@314) (26.02s)
+
+=== SUMMARY TABLE: Exact CBDP Max Algebraic Degree Upper Bound on y[0..3] (128-bit output) ===
+  C1(b=24,m[0..3])         | HR=1 | EXACT_CBDP_UB=63 (UNSAT@64)                |   1.89s
+  C1(b=24,m[0..3])         | HR=2 | EXACT_CBDP_UB=126 (UNSAT@127)              |   2.25s
+  C1(b=24,m[0..3])         | HR=3 | SAT(full=128)                              |   0.32s
+  C1(b=24,m[0..3])         | HR=4 | SAT(full=128)                              |   0.54s
+  C1(b=24,m[0..3])         | HR=5 | SAT(full=128)                              |   0.55s
+  C2_a||d(b=40,m[2..9])    | HR=1 | EXACT_CBDP_UB=63 (UNSAT@64)                |   2.84s
+  C2_a||d(b=40,m[2..9])    | HR=2 | EXACT_CBDP_UB=252 (UNSAT@253)              |   4.27s
+  C2_a||d(b=40,m[2..9])    | HR=3 | EXACT_CBDP_UB=255 (UNSAT@256)              |   4.22s
+  C2_a||d(b=40,m[2..9])    | HR=4 | SAT(full=256)                              |   0.72s
+  C2_a||d(b=40,m[2..9])    | HR=5 | SAT(full=256)                              |   0.46s
+  C2_d||a(b=40,m[0..7])    | HR=1 | EXACT_CBDP_UB=63 (UNSAT@64)                |   4.70s
+  C2_d||a(b=40,m[0..7])    | HR=2 | EXACT_CBDP_UB=252 (UNSAT@253)              |   6.66s
+  C2_d||a(b=40,m[0..7])    | HR=3 | SAT(full=256)                              |   0.52s
+  C2_d||a(b=40,m[0..7])    | HR=4 | SAT(full=256)                              |   0.54s
+  C2_d||a(b=40,m[0..7])    | HR=5 | SAT(full=256)                              |   0.63s
+  PRF_S(b=8,m[0..1])       | HR=1 | EXACT_CBDP_UB=63 (UNSAT@64)                |   1.98s
+  PRF_S(b=8,m[0..1])       | HR=2 | EXACT_CBDP_UB=63 (UNSAT@64)                |   1.87s
+  PRF_S(b=8,m[0..1])       | HR=3 | SAT(full=64)                               |   0.16s
+  PRF_S(b=8,m[0..1])       | HR=4 | SAT(full=64)                               |   0.12s
+  PRF_S(b=8,m[0..1])       | HR=5 | SAT(full=64)                               |   0.27s
+  h1(b=64,m[0..15])        | HR=1 | EXACT_CBDP_UB=63 (UNSAT@64)                |   6.33s
+  h1(b=64,m[0..15])        | HR=2 | EXACT_CBDP_UB=313 (UNSAT@314)              |  26.02s
+  h1(b=64,m[0..15])        | HR=3 | EXACT_CBDP_UB=509 (UNSAT@510)              |  16.47s
+  h1(b=64,m[0..15])        | HR=4 | SAT(full=512)                              |   0.76s
+  h1(b=64,m[0..15])        | HR=5 | SAT(full=512)                              |   0.83s
+
+=== DRAT-VERIFIED HEADLINE CBDP UNSAT CERTIFICATES (drat-trim) ===
+  PRF_S HR=2 UNSAT@64        | UNSAT   |   0.04s | cnf=222d45ea5542 drat=a9ea40e00915
+  C1 HR=2 UNSAT@127          | UNSAT   |   0.16s | cnf=0d6a099c5a4d drat=cf9b17acaec0
+  C2_d||a HR=2 UNSAT@253     | UNSAT   |   1.57s | cnf=afa512a7133b drat=a5ef80112a33
+  C2_a||d HR=3 UNSAT@256     | UNSAT   |   0.01s | cnf=f4ba25b94d61 drat=d7dfaff2bbcd
+  h1 HR=3 UNSAT@510          | UNSAT   |   2.08s | cnf=789dd0843744 drat=5a4e0d6620cf
+
+=== PER-BIT CBDP INTEGRAL BALANCE (out of 128 bits of y[0..3]) FOR PRACTICAL SUB-CUBES ===
+  0x4 FORS 9-bit pair cube (m0[0..8])    | HR=1 | balanced= 96/128 | unknown= 32/128 | timeout=  0
+  0x4 FORS 9-bit pair cube (m0[0..8])    | HR=2 | balanced=  0/128 | unknown=128/128 | timeout=  0
+  0x4 FORS 9-bit pair cube (m0[0..8])    | HR=3 | balanced=  0/128 | unknown=128/128 | timeout=  0
+  0x4 FORS 9-bit pair cube (m0[0..8])    | HR=4 | balanced=  0/128 | unknown=128/128 | timeout=  0
+  C1 32-bit word cube (m0[0..31])        | HR=1 | balanced=105/128 | unknown= 23/128 | timeout=  0
+  C1 32-bit word cube (m0[0..31])        | HR=2 | balanced=  0/128 | unknown=128/128 | timeout=  0
+  C1 32-bit word cube (m0[0..31])        | HR=3 | balanced=  0/128 | unknown=128/128 | timeout=  0
+  C1 32-bit word cube (m0[0..31])        | HR=4 | balanced=  0/128 | unknown=128/128 | timeout=  0
+  C2_a||d 32-bit word cube (m8[0..31])   | HR=1 | balanced=128/128 | unknown=  0/128 | timeout=  0
+  C2_a||d 32-bit word cube (m8[0..31])   | HR=2 | balanced= 90/128 | unknown= 38/128 | timeout=  0
+  C2_a||d 32-bit word cube (m8[0..31])   | HR=3 | balanced=  0/128 | unknown=128/128 | timeout=  0
+  C2_a||d 32-bit word cube (m8[0..31])   | HR=4 | balanced=  0/128 | unknown=128/128 | timeout=  0
+  C2_d||a 32-bit word cube (m0[0..31])   | HR=1 | balanced=105/128 | unknown= 23/128 | timeout=  0
+  C2_d||a 32-bit word cube (m0[0..31])   | HR=2 | balanced=  0/128 | unknown=128/128 | timeout=  0
+  C2_d||a 32-bit word cube (m0[0..31])   | HR=3 | balanced=  0/128 | unknown=128/128 | timeout=  0
+  C2_d||a 32-bit word cube (m0[0..31])   | HR=4 | balanced=  0/128 | unknown=128/128 | timeout=  0
+  h1 32-bit word cube (m15[0..31])       | HR=1 | balanced=128/128 | unknown=  0/128 | timeout=  0
+  h1 32-bit word cube (m15[0..31])       | HR=2 | balanced=128/128 | unknown=  0/128 | timeout=  0
+  h1 32-bit word cube (m15[0..31])       | HR=3 | balanced= 35/128 | unknown= 93/128 | timeout=  0
+  h1 32-bit word cube (m15[0..31])       | HR=4 | balanced=  0/128 | unknown=128/128 | timeout=  0
