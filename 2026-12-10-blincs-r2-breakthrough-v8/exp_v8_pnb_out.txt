@@ -1,0 +1,64 @@
+[PASS] Canonical rev 2026-12-10-r2 (f2a8d7e4) 0x4 & 0x8 32-byte KAT self-test!
+
+=== PART 1: N=2^30 r2 32-Byte FOLDED 0x4/0x8 DL Sweep (384 masks, z_crit=5.56) ===
+  r2_0x8_v12[15](magic)  HR=3 | max|cor|=2.2894e-04 | z=    7.50 | mask= 67 | SIGNAL
+  r2_0x8_v12[15](magic)  HR=4 | max|cor|=1.0041e-04 | z=    3.29 | mask=120 | noise
+  r2_0x8_v12[15](magic)  HR=5 | max|cor|=1.0636e-04 | z=    3.49 | mask= 77 | noise
+  r2_0x8_dtlo=1          HR=3 | max|cor|=2.0673e-04 | z=    6.77 | mask= 64 | SIGNAL
+  r2_0x8_dtlo=1          HR=4 | max|cor|=9.0554e-05 | z=    2.97 | mask=108 | noise
+  r2_0x8_dtlo=1          HR=5 | max|cor|=9.1910e-05 | z=    3.01 | mask=332 | noise
+  r2_0x8_dtlo=b31        HR=3 | max|cor|=1.0446e-04 | z=    3.42 | mask=  6 | noise
+  r2_0x8_dtlo=b31        HR=4 | max|cor|=8.8397e-05 | z=    2.90 | mask=365 | noise
+  r2_0x8_dtlo=b31        HR=5 | max|cor|=8.5965e-05 | z=    2.82 | mask= 90 | noise
+  r2_0x8_t->t+1          HR=3 | max|cor|=1.0899e-04 | z=    3.57 | mask= 64 | noise
+  r2_0x8_t->t+1          HR=4 | max|cor|=1.0734e-04 | z=    3.52 | mask= 56 | noise
+  r2_0x8_t->t+1          HR=5 | max|cor|=9.4095e-05 | z=    3.08 | mask= 11 | noise
+  r2_0x4^0x8_xdom        HR=3 | max|cor|=9.5855e-05 | z=    3.14 | mask=331 | noise
+  r2_0x4^0x8_xdom        HR=4 | max|cor|=9.8545e-05 | z=    3.23 | mask= 84 | noise
+  r2_0x4^0x8_xdom        HR=5 | max|cor|=1.1210e-04 | z=    3.67 | mask=134 | noise
+
+=== PART 2: N=2^30 Zero-Key Public-(y,z) 4-Bit Distinguisher d_pre[0] on r1 64-Byte XOF ===
+  r1 public (y,z) HR=4 d_pre[0] (v12[15]): |cor|=8.829888e-03 (log2=-6.82) | z=  289.34 | SIGNAL
+  r1 public (y,z) HR=5 d_pre[0] (v12[15]): |cor|=5.779788e-06 (log2=-17.40) | z=    0.19 | noise
+
+--- PNB Joint Attack Analysis: HR_mid=3 -> HR_tot=5 (2.5 full rounds, eps_d=0.10741 = 2^-3.22) ---
+  th=0.99 | n_PNB=140 m_sig=116 | joint eps_a=0.97509 (z=1996.97) | eps=1.047e-01 | Data=2^14.57 Time=2^130.79 (a=128)
+  th=0.70 | n_PNB=177 m_sig= 79 | joint eps_a=0.38359 (z= 785.60) | eps=4.120e-02 | Data=2^17.26 Time=2^128.00 (a=128)
+  th=0.50 | n_PNB=183 m_sig= 73 | joint eps_a=0.24584 (z= 503.49) | eps=2.640e-02 | Data=2^18.54 Time=2^128.00 (a=128)
+  th=0.35 | n_PNB=196 m_sig= 60 | joint eps_a=0.05213 (z= 106.77) | eps=5.599e-03 | Data=2^23.02 Time=2^128.00 (a=128)
+  th=0.25 | n_PNB=213 m_sig= 43 | joint eps_a=0.00259 (z=   5.31) | eps=2.783e-04 | Data=2^999.00 Time=2^999.00 (a=0)
+  th=0.15 | n_PNB=219 m_sig= 37 | joint eps_a=0.00071 (z=   1.46) | eps=7.636e-05 | Data=2^999.00 Time=2^999.00 (a=0)
+  th=0.10 | n_PNB=222 m_sig= 34 | joint eps_a=0.00091 (z=   1.86) | eps=9.777e-05 | Data=2^999.00 Time=2^999.00 (a=0)
+  ==> BEST SUB-EXHAUSTIVE PNB KEY RECOVERY on HR=5 (2.5 rounds): Time=2^128.00, Data=2^23.02 (n_PNB=196, eps_a=0.0521)
+
+--- PNB Joint Attack Analysis: HR_mid=3 -> HR_tot=6 (3.0 full rounds, eps_d=0.10826 = 2^-3.21) ---
+  th=0.99 | n_PNB=  7 m_sig=249 | joint eps_a=0.98801 (z=2023.44) | eps=1.070e-01 | Data=2^11.29 Time=2^260.30 (a=4)
+  th=0.70 | n_PNB= 19 m_sig=237 | joint eps_a=0.56172 (z=1150.41) | eps=6.081e-02 | Data=2^13.49 Time=2^250.62 (a=9)
+  th=0.50 | n_PNB= 32 m_sig=224 | joint eps_a=0.21097 (z= 432.07) | eps=2.284e-02 | Data=2^16.95 Time=2^241.04 (a=19)
+  th=0.35 | n_PNB= 44 m_sig=212 | joint eps_a=0.04290 (z=  87.86) | eps=4.644e-03 | Data=2^21.88 Time=2^233.93 (a=27)
+  th=0.25 | n_PNB= 53 m_sig=203 | joint eps_a=0.00924 (z=  18.93) | eps=1.001e-03 | Data=2^26.47 Time=2^229.51 (a=32)
+  th=0.15 | n_PNB= 68 m_sig=188 | joint eps_a=0.00094 (z=   1.92) | eps=1.013e-04 | Data=2^999.00 Time=2^999.00 (a=0)
+  th=0.10 | n_PNB= 84 m_sig=172 | joint eps_a=0.00066 (z=   1.34) | eps=7.093e-05 | Data=2^999.00 Time=2^999.00 (a=0)
+  ==> BEST SUB-EXHAUSTIVE PNB KEY RECOVERY on HR=6 (3.0 rounds): Time=2^229.51, Data=2^26.47 (n_PNB=53, eps_a=0.0092)
+
+--- PNB Joint Attack Analysis: HR_mid=4 -> HR_tot=6 (3.0 full rounds, eps_d=0.01016 = 2^-6.62) ---
+  th=0.99 | n_PNB= 22 m_sig=234 | joint eps_a=0.99603 (z=2039.86) | eps=1.012e-02 | Data=2^18.48 Time=2^252.60 (a=7)
+  th=0.70 | n_PNB= 76 m_sig=180 | joint eps_a=0.17137 (z= 350.96) | eps=1.741e-03 | Data=2^25.46 Time=2^205.49 (a=56)
+  th=0.50 | n_PNB=100 m_sig=156 | joint eps_a=0.01695 (z=  34.72) | eps=1.723e-04 | Data=2^32.44 Time=2^188.45 (a=74)
+  th=0.35 | n_PNB=116 m_sig=140 | joint eps_a=0.00355 (z=   7.27) | eps=3.608e-05 | Data=2^37.10 Time=2^177.12 (a=85)
+  th=0.25 | n_PNB=128 m_sig=128 | joint eps_a=0.00007 (z=   0.14) | eps=6.978e-07 | Data=2^999.00 Time=2^999.00 (a=0)
+  th=0.15 | n_PNB=153 m_sig=103 | joint eps_a=0.00106 (z=   2.16) | eps=1.073e-05 | Data=2^999.00 Time=2^999.00 (a=0)
+  th=0.10 | n_PNB=161 m_sig= 95 | joint eps_a=0.00032 (z=   0.65) | eps=3.203e-06 | Data=2^999.00 Time=2^999.00 (a=0)
+  ==> BEST SUB-EXHAUSTIVE PNB KEY RECOVERY on HR=6 (3.0 rounds): Time=2^177.12, Data=2^37.10 (n_PNB=116, eps_a=0.0036)
+
+--- PNB Joint Attack Analysis: HR_mid=4 -> HR_tot=7 (3.5 full rounds, eps_d=0.00985 = 2^-6.67) ---
+  th=0.35 | n_PNB=  3 m_sig=253 | joint eps_a=0.38657 (z= 791.70) | eps=3.807e-03 | Data=2^20.92 Time=2^273.92 (a=4)
+  th=0.25 | n_PNB=  7 m_sig=249 | joint eps_a=0.09002 (z= 184.35) | eps=8.865e-04 | Data=2^25.12 Time=2^274.12 (a=4)
+  th=0.15 | n_PNB= 11 m_sig=245 | joint eps_a=0.01893 (z=  38.76) | eps=1.864e-04 | Data=2^29.62 Time=2^274.62 (a=4)
+  th=0.10 | n_PNB= 16 m_sig=240 | joint eps_a=0.00182 (z=   3.73) | eps=1.795e-05 | Data=2^999.00 Time=2^999.00 (a=0)
+  ==> No sub-exhaustive (<2^256) PNB attack found at HR=7 (3.5 rounds)
+
+=== PART 4: LIVE END-TO-END PNB KEY-RECOVERY DEMO on HR=5 (2.5-Round) r1 64-Byte 0x8 WOTS_PRF ===
+  HR=5 (2.5 rounds): 60 significant key bits (|g|<0.35), 196 UNKNOWN PNB bits fixed to 0!
+  LIVE RECOVERY RESULT (N_pairs=16384, 196 unknown PNB bits=0, searching 2^14=16384 key slices):
+    True 14-bit slice = 0x344f (score=0.00623, z=0.80) | Best guess = 0x1fcf (score=0.02795, 2nd=0.02795) | TRUE KEY RANK = #6907 / 16384!

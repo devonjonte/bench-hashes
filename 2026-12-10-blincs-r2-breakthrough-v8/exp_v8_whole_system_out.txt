@@ -1,0 +1,36 @@
+=== 1. WOTS-MT vs FIPS 205 WOTS+ GRAFTING-TREE FAULT-REUSE HARDENING (10,000 trials) ===
+  |T_(23,14,12,9,6)| = 449,864,396,661,116,090,349,451,366,652,321,280,000 (log2 = 128.4028, CNS density 2^128/|T| = 0.7564, <= +0.403 b ceiling)
+  r=2 sigs (1 fault(s), N=10000):
+    BLINCS WOTS-MT: med=2^-50.97, mean=2^-47.29, p99=2^-43.06, max=2^-40.11
+    FIPS205 WOTS+ : med=2^-27.92, mean=2^-20.72, p99=2^-16.66, max=2^-10.60
+    Delta (WOTS-MT harder): med=+23.06 b | mean=+26.57 b | p99=+26.40 b | max=+29.51 b
+  r=3 sigs (2 fault(s), N=3000):
+    BLINCS WOTS-MT: med=2^-30.94, mean=2^-28.91, p99=2^-25.32, max=2^-22.76
+    FIPS205 WOTS+ : med=2^-15.64, mean=2^-13.41, p99=2^ -9.86, max=2^ -8.46
+    Delta (WOTS-MT harder): med=+15.30 b | mean=+15.51 b | p99=+15.46 b | max=+14.30 b
+  r=4 sigs (3 fault(s), N=3000):
+    BLINCS WOTS-MT: med=2^-21.19, mean=2^-19.91, p99=2^-16.83, max=2^-14.18
+    FIPS205 WOTS+ : med=2^-10.85, mean=2^ -9.72, p99=2^ -6.77, max=2^ -5.62
+    Delta (WOTS-MT harder): med=+10.34 b | mean=+10.19 b | p99=+10.06 b | max= +8.56 b
+  Extreme pair (0x00..00, 0xff..ff): WOTS+ = 2^-4.40 (100% UNIVERSAL FORGERY!) vs WOTS-MT = 2^-42.35!
+
+=== 2. r2 32-BYTE DUAL-PRF (pair 0..31) CNS DISTRIBUTION & MULTI-USER U=10^15 KEY RECOVERY ===
+  Chain 0 P(v[0]=4)=0.08737, Chain 63 P(v[63]=4)=0.12376 (1.32x uniform)
+  Pair 31 (chains 62,63) P(both v=4)=0.00987 (1.33x uniform); E[full 32B y]/leaf=0.22382
+  Multi-user U=10^15 at constant L2 leaf 0 pair 31 (t*=0x20000000000001f):
+    Users revealing raw 128b z_{63,0}: 1.238e+14 = 2^46.81
+    Classical key-recovery (256b sk_seed): 2^209.19 | Quantum Grover: 2^104.59
+    Hypothetical 128b sk_seed would drop to: 2^81.19 classical / 2^40.59 quantum (BROKEN!)
+
+=== 3. B3Keyed(K_msg, M) MULTI-CHUNK t=0 PARENT-NODE SECOND-PREIMAGE TIGHT BOUND ===
+  2 KiB (2 chunks)            :                  1 t=0 parents | Classical 2^256.00 | Quantum 2^128.00
+  1 MiB (2^10 chunks)         :              1,023 t=0 parents | Classical 2^246.00 | Quantum 2^123.00
+  1 GiB (2^20 chunks)         :          1,048,575 t=0 parents | Classical 2^236.00 | Quantum 2^118.00
+  1 TiB (2^30 chunks)         :      1,073,741,823 t=0 parents | Classical 2^226.00 | Quantum 2^113.00
+  1 PiB (2^40 chunks)         :  1,099,511,627,775 t=0 parents | Classical 2^216.00 | Quantum 2^108.00
+  Max 2^64-1 B (2^54 chunks)  : 18,014,398,509,481,983 t=0 parents | Classical 2^202.00 | Quantum 2^101.00
+
+=== 4. EXACT CLASSICAL & QUANTUM MULTI-USER FORS GROVER COST (MAXDEPTH=2^40, 2-call varying M*) ===
+  q_s=1,000,000,000 | U=1: 143.45 b | U=10^15 (r*= 23): 133.75 b | Grover Q=2^66.52 | MAXDEPTH=2^40 T-gates=2^123.65 (M=7.16e+22 parallel)
+  q_s=10,000,000,000 | U=1: 114.01 b | U=10^15 (r*= 55): 112.90 b | Grover Q=2^56.10 | MAXDEPTH=2^40 T-gates=2^102.81 (M=3.80e+16 parallel)
+  q_s=100,000,000,000 | U=1:  70.25 b | U=10^15 (r*=207):  70.25 b | Grover Q=2^34.78 | MAXDEPTH=2^40 T-gates=2^ 60.16 (M=5.50e+03 parallel)
