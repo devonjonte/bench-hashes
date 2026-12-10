@@ -1,0 +1,90 @@
+=== 1. EXACT SINGLE-CALL BLAKE3f REVERSIBLE GROVER ORACLE U_f (COMPUTE + UNCOMPUTE + 128-b CMP) ===
+Call Shape                       | NZ | Adds | SeqD | Gidney T (log2) | Gidney TD |  CLA T (log2) | CLA TD
+PRF_S (t!=0, b=0, m=0)           |  0 |  224 |   56 |   56060 (2^15.77) |      3486 | 287228 (2^18.13) |   1358
+PRF_S (t=0,  b=8, m[0..1])       |  2 |  238 |   67 |   59532 (2^15.86) |      4168 | 305148 (2^18.22) |   1622
+C_1   (t!=0, b=16, m[0..3])      |  4 |  252 |   70 |   63004 (2^15.94) |      4354 | 323068 (2^18.30) |   1694
+C_1   (t=0,  b=24, m[0..5])      |  6 |  266 |   74 |   66476 (2^16.02) |      4602 | 340988 (2^18.38) |   1790
+BinFold (t=0, b=40, m[0..9])     | 10 |  294 |   80 |   73420 (2^16.16) |      4974 | 376828 (2^18.52) |   1934
+TriFold (t=0, b=56, m[0..13])    | 14 |  322 |   84 |   80364 (2^16.29) |      5222 | 412668 (2^18.65) |   2030
+QuadFold / h_1 (b=64, m[0..15])  | 16 |  336 |   84 |   83836 (2^16.36) |      5222 | 430588 (2^18.72) |   2030
+
+=== 2. PARALLEL GROVER PHYSICAL & LOGICAL COST ON BLAKE3f (Zalka 1999 / Jaques+ EUROCRYPT 2020) ===
+
+--- C_1 (b=24, 128-b) ---
+  Adder: Gidney18 (min-T) (T_or=2^16.02, TD_or=4602, Q=892)
+    MAXDEPTH=2^40 | r=2^27.83 | W=2^69.81 | G-cost=2^113.66 T | DW-cost=2^119.61 | wall=3.48e-03 yr
+    MAXDEPTH=2^64 | r=2^51.83 | W=2^21.81 | G-cost=2^ 89.66 T | DW-cost=2^ 95.61 | wall=5.85e+04 yr
+    MAXDEPTH=2^96 | r=2^63.65 | W=2^ 0.00 | G-cost=2^ 79.67 T | DW-cost=2^ 85.62 | wall=2.11e+08 yr
+    MAXDEPTH=inf  | r=2^63.65 | W=2^ 0.00 | G-cost=2^ 79.67 T | DW-cost=2^ 85.62 | wall=2.11e+08 yr
+  Adder: DraperCLA (min-D) (T_or=2^18.38, TD_or=1790, Q=1024)
+    MAXDEPTH=2^40 | r=2^29.19 | W=2^67.08 | G-cost=2^114.66 T | DW-cost=2^117.08 | wall=3.48e-03 yr
+    MAXDEPTH=2^64 | r=2^53.19 | W=2^19.08 | G-cost=2^ 90.66 T | DW-cost=2^ 93.08 | wall=5.85e+04 yr
+    MAXDEPTH=2^96 | r=2^63.65 | W=2^ 0.00 | G-cost=2^ 82.03 T | DW-cost=2^ 84.46 | wall=8.22e+07 yr
+    MAXDEPTH=inf  | r=2^63.65 | W=2^ 0.00 | G-cost=2^ 82.03 T | DW-cost=2^ 84.46 | wall=8.22e+07 yr
+  Adder: CSA+CLA (opt-LB) (T_or=2^18.18, TD_or=1414, Q=1152)
+    MAXDEPTH=2^40 | r=2^29.53 | W=2^66.40 | G-cost=2^114.12 T | DW-cost=2^116.57 | wall=3.48e-03 yr
+    MAXDEPTH=2^64 | r=2^53.53 | W=2^18.40 | G-cost=2^ 90.12 T | DW-cost=2^ 92.57 | wall=5.85e+04 yr
+    MAXDEPTH=2^96 | r=2^63.65 | W=2^ 0.00 | G-cost=2^ 81.84 T | DW-cost=2^ 84.29 | wall=6.49e+07 yr
+    MAXDEPTH=inf  | r=2^63.65 | W=2^ 0.00 | G-cost=2^ 81.84 T | DW-cost=2^ 84.29 | wall=6.49e+07 yr
+
+--- QuadFold / h_1 (128-b) ---
+  Adder: Gidney18 (min-T) (T_or=2^16.36, TD_or=5222, Q=892)
+    MAXDEPTH=2^40 | r=2^27.65 | W=2^70.17 | G-cost=2^114.18 T | DW-cost=2^119.97 | wall=3.48e-03 yr
+    MAXDEPTH=2^64 | r=2^51.65 | W=2^22.17 | G-cost=2^ 90.18 T | DW-cost=2^ 95.97 | wall=5.85e+04 yr
+    MAXDEPTH=2^96 | r=2^63.65 | W=2^ 0.00 | G-cost=2^ 80.01 T | DW-cost=2^ 85.80 | wall=2.40e+08 yr
+    MAXDEPTH=inf  | r=2^63.65 | W=2^ 0.00 | G-cost=2^ 80.01 T | DW-cost=2^ 85.80 | wall=2.40e+08 yr
+  Adder: DraperCLA (min-D) (T_or=2^18.72, TD_or=2030, Q=1024)
+    MAXDEPTH=2^40 | r=2^29.01 | W=2^67.45 | G-cost=2^115.17 T | DW-cost=2^117.45 | wall=3.48e-03 yr
+    MAXDEPTH=2^64 | r=2^53.01 | W=2^19.45 | G-cost=2^ 91.17 T | DW-cost=2^ 93.45 | wall=5.85e+04 yr
+    MAXDEPTH=2^96 | r=2^63.65 | W=2^ 0.00 | G-cost=2^ 82.37 T | DW-cost=2^ 84.64 | wall=9.32e+07 yr
+    MAXDEPTH=inf  | r=2^63.65 | W=2^ 0.00 | G-cost=2^ 82.37 T | DW-cost=2^ 84.64 | wall=9.32e+07 yr
+  Adder: CSA+CLA (opt-LB) (T_or=2^18.27, TD_or=1414, Q=1152)
+    MAXDEPTH=2^40 | r=2^29.53 | W=2^66.40 | G-cost=2^114.21 T | DW-cost=2^116.57 | wall=3.48e-03 yr
+    MAXDEPTH=2^64 | r=2^53.53 | W=2^18.40 | G-cost=2^ 90.21 T | DW-cost=2^ 92.57 | wall=5.85e+04 yr
+    MAXDEPTH=2^96 | r=2^63.65 | W=2^ 0.00 | G-cost=2^ 81.92 T | DW-cost=2^ 84.29 | wall=6.49e+07 yr
+    MAXDEPTH=inf  | r=2^63.65 | W=2^ 0.00 | G-cost=2^ 81.92 T | DW-cost=2^ 84.29 | wall=6.49e+07 yr
+
+--- SLINCS-144 (144-b, C_1) ---
+  Adder: Gidney18 (min-T) (T_or=2^16.02, TD_or=4602, Q=892)
+    MAXDEPTH=2^40 | r=2^27.83 | W=2^85.81 | G-cost=2^129.66 T | DW-cost=2^135.61 | wall=3.48e-03 yr
+    MAXDEPTH=2^64 | r=2^51.83 | W=2^37.81 | G-cost=2^105.66 T | DW-cost=2^111.61 | wall=5.85e+04 yr
+    MAXDEPTH=2^96 | r=2^71.65 | W=2^ 0.00 | G-cost=2^ 87.67 T | DW-cost=2^ 93.62 | wall=5.41e+10 yr
+    MAXDEPTH=inf  | r=2^71.65 | W=2^ 0.00 | G-cost=2^ 87.67 T | DW-cost=2^ 93.62 | wall=5.41e+10 yr
+  Adder: DraperCLA (min-D) (T_or=2^18.38, TD_or=1790, Q=1024)
+    MAXDEPTH=2^40 | r=2^29.19 | W=2^83.08 | G-cost=2^130.66 T | DW-cost=2^133.08 | wall=3.48e-03 yr
+    MAXDEPTH=2^64 | r=2^53.19 | W=2^35.08 | G-cost=2^106.66 T | DW-cost=2^109.08 | wall=5.85e+04 yr
+    MAXDEPTH=2^96 | r=2^71.65 | W=2^ 0.00 | G-cost=2^ 90.03 T | DW-cost=2^ 92.46 | wall=2.10e+10 yr
+    MAXDEPTH=inf  | r=2^71.65 | W=2^ 0.00 | G-cost=2^ 90.03 T | DW-cost=2^ 92.46 | wall=2.10e+10 yr
+  Adder: CSA+CLA (opt-LB) (T_or=2^18.18, TD_or=1414, Q=1152)
+    MAXDEPTH=2^40 | r=2^29.53 | W=2^82.40 | G-cost=2^130.12 T | DW-cost=2^132.57 | wall=3.48e-03 yr
+    MAXDEPTH=2^64 | r=2^53.53 | W=2^34.40 | G-cost=2^106.12 T | DW-cost=2^108.57 | wall=5.85e+04 yr
+    MAXDEPTH=2^96 | r=2^71.65 | W=2^ 0.00 | G-cost=2^ 89.84 T | DW-cost=2^ 92.29 | wall=1.66e+10 yr
+    MAXDEPTH=inf  | r=2^71.65 | W=2^ 0.00 | G-cost=2^ 89.84 T | DW-cost=2^ 92.29 | wall=1.66e+10 yr
+
+--- SLINCS-160 (160-b, C_1) ---
+  Adder: Gidney18 (min-T) (T_or=2^16.02, TD_or=4602, Q=892)
+    MAXDEPTH=2^40 | r=2^27.83 | W=2^101.81 | G-cost=2^145.66 T | DW-cost=2^151.61 | wall=3.48e-03 yr
+    MAXDEPTH=2^64 | r=2^51.83 | W=2^53.81 | G-cost=2^121.66 T | DW-cost=2^127.61 | wall=5.85e+04 yr
+    MAXDEPTH=2^96 | r=2^79.65 | W=2^ 0.00 | G-cost=2^ 95.67 T | DW-cost=2^101.62 | wall=1.38e+13 yr
+    MAXDEPTH=inf  | r=2^79.65 | W=2^ 0.00 | G-cost=2^ 95.67 T | DW-cost=2^101.62 | wall=1.38e+13 yr
+  Adder: DraperCLA (min-D) (T_or=2^18.38, TD_or=1790, Q=1024)
+    MAXDEPTH=2^40 | r=2^29.19 | W=2^99.08 | G-cost=2^146.66 T | DW-cost=2^149.08 | wall=3.48e-03 yr
+    MAXDEPTH=2^64 | r=2^53.19 | W=2^51.08 | G-cost=2^122.66 T | DW-cost=2^125.08 | wall=5.85e+04 yr
+    MAXDEPTH=2^96 | r=2^79.65 | W=2^ 0.00 | G-cost=2^ 98.03 T | DW-cost=2^100.46 | wall=5.39e+12 yr
+    MAXDEPTH=inf  | r=2^79.65 | W=2^ 0.00 | G-cost=2^ 98.03 T | DW-cost=2^100.46 | wall=5.39e+12 yr
+  Adder: CSA+CLA (opt-LB) (T_or=2^18.18, TD_or=1414, Q=1152)
+    MAXDEPTH=2^40 | r=2^29.53 | W=2^98.40 | G-cost=2^146.12 T | DW-cost=2^148.57 | wall=3.48e-03 yr
+    MAXDEPTH=2^64 | r=2^53.53 | W=2^50.40 | G-cost=2^122.12 T | DW-cost=2^124.57 | wall=5.85e+04 yr
+    MAXDEPTH=2^96 | r=2^79.65 | W=2^ 0.00 | G-cost=2^ 97.84 T | DW-cost=2^100.29 | wall=4.25e+12 yr
+    MAXDEPTH=inf  | r=2^79.65 | W=2^ 0.00 | G-cost=2^ 97.84 T | DW-cost=2^100.29 | wall=4.25e+12 yr
+
+=== 3. COMPARISON VS NIST CATEGORY 1 AES-128 (Jaques et al., EUROCRYPT 2020) ===
+  AES-128 Cat-1 | MAXDEPTH=2^40 | W=2^64.45 | G-cost=2^112.48 T | DW-cost=2^115.98
+  AES-128 Cat-1 | MAXDEPTH=2^64 | W=2^16.45 | G-cost=2^ 88.48 T | DW-cost=2^ 91.98
+  AES-128 Cat-1 | MAXDEPTH=inf  | W=2^ 0.00 | G-cost=2^ 81.17 T | DW-cost=2^ 84.67
+
+=== 4. 48 B VK (P_32 || root_16) & NON-UNIFORM ADVICE BOUND (Item 3 & 8 of #115) ===
+  U = 10^15 ≈ 2^49.83
+  Cross-user 256-bit P collision: U(U-1)/2^257 ≈ 2^-157.34
+  Multi-user non-uniform advice (U*S*T / 2^256) at S=2^80, T=2^80: 2^-46.17
+  Multi-user non-uniform advice (U*S*T / 2^256) at S=2^64, T=2^64: 2^-78.17

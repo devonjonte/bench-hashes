@@ -1,0 +1,78 @@
+=== PART A: NEXT-GEN (#115) EXACT SUN-WANG-WANG CBDP MAX DEGREE BOUNDS ===
+  PRF_S(t<2^58,b=0,m=0)        | HR1=32       HR2=SAT(64)  HR3=SAT(64)  HR4=SAT(64) 
+  C1(t<2^58,b=16,m0..3)        | HR1=63       HR2=126      HR3=SAT(128) HR4=SAT(128)
+  BinFold(t<2^58,b=32,m0..7)   | HR1=63       HR2=252      HR3=SAT(256) HR4=SAT(256)
+  TriFold(t<2^58,b=48,m0..11)  | HR1=63       HR2=313      HR3=382      HR4=SAT(384)
+  QuadFold(t<2^58,b=64,m0..15) | HR1=63       HR2=313      HR3=509      HR4=SAT(512)
+  H_MSG_FIN(t<2^58,b=32,184b)  | HR1=63       HR2=252      HR3=SAT(256) HR4=SAT(256)
+  2call_Hmsg(64B,184b_D)       | HR1=63       HR2=313      HR3=509      HR4=SAT(512)
+
+=== PART A2: DRAT-TRIM UNSAT CERTIFICATES FOR KEY NEXT-GEN CBDP BOUNDS ===
+  PRF_S(m=0,t<2^58) HR=2@64    | SAT     |  0.03s | cnf=378162cb40fe drat=None
+  C1(b=16,t<2^58) HR=2@127     | UNSAT   |  0.14s | cnf=0d6a099c5a4d drat=cf9b17acaec0
+  BinFold(b=32) HR=2@253       | UNSAT   |  1.16s | cnf=d6f235b24d14 drat=5235e5f7a9f2
+  TriFold(b=48) HR=3@382       | SAT     |  0.55s | cnf=3287c7737ecc drat=None
+  QuadFold(b=64) HR=3@510      | UNSAT   |  1.34s | cnf=789dd0843744 drat=5a4e0d6620cf
+  H_MSG_FIN(32B,184b) HR=2@253 | UNSAT   |  1.88s | cnf=ea13439d87b5 drat=715b48e1ac1a
+  2call_Hmsg(64B,184b) HR=3@510 | UNSAT   |  1.92s | cnf=6fbda51a61d2 drat=e148b5587d01
+
+=== PART B: PRACTICAL 32-BIT WORD CUBE BALANCED BITS (HR=1..4) ===
+  2call_Hmsg 184b m15 32b    | HR=1 | balanced=184/184 | unk=  0 | to=0
+  2call_Hmsg 184b m15 32b    | HR=2 | balanced=184/184 | unk=  0 | to=0
+  2call_Hmsg 184b m15 32b    | HR=3 | balanced= 41/184 | unk=143 | to=0
+  2call_Hmsg 184b m15 32b    | HR=4 | balanced=  0/184 | unk=184 | to=0
+  BinFold(b=32) m7 32b       | HR=1 | balanced=128/128 | unk=  0 | to=0
+  BinFold(b=32) m7 32b       | HR=2 | balanced= 28/128 | unk=100 | to=0
+  BinFold(b=32) m7 32b       | HR=3 | balanced=  0/128 | unk=128 | to=0
+  BinFold(b=32) m7 32b       | HR=4 | balanced=  0/128 | unk=128 | to=0
+  C1(b=16,t)   m0 32b        | HR=1 | balanced=105/128 | unk= 23 | to=0
+  C1(b=16,t)   m0 32b        | HR=2 | balanced=  0/128 | unk=128 | to=0
+  C1(b=16,t)   m0 32b        | HR=3 | balanced=  0/128 | unk=128 | to=0
+  C1(b=16,t)   m0 32b        | HR=4 | balanced=  0/128 | unk=128 | to=0
+  H_MSG_FIN 184b m7 32b      | HR=1 | balanced=184/184 | unk=  0 | to=0
+  H_MSG_FIN 184b m7 32b      | HR=2 | balanced= 37/184 | unk=147 | to=0
+  H_MSG_FIN 184b m7 32b      | HR=3 | balanced=  0/184 | unk=184 | to=0
+  H_MSG_FIN 184b m7 32b      | HR=4 | balanced=  0/184 | unk=184 | to=0
+  PRF_S(m=0,t) t_lo 32b      | HR=1 | balanced=109/128 | unk= 19 | to=0
+  PRF_S(m=0,t) t_lo 32b      | HR=2 | balanced=  1/128 | unk=127 | to=0
+  PRF_S(m=0,t) t_lo 32b      | HR=3 | balanced=  0/128 | unk=128 | to=0
+  PRF_S(m=0,t) t_lo 32b      | HR=4 | balanced=  0/128 | unk=128 | to=0
+  QuadFold(b=64) m15 32b     | HR=1 | balanced=128/128 | unk=  0 | to=0
+  QuadFold(b=64) m15 32b     | HR=2 | balanced=128/128 | unk=  0 | to=0
+  QuadFold(b=64) m15 32b     | HR=3 | balanced= 35/128 | unk= 93 | to=0
+  QuadFold(b=64) m15 32b     | HR=4 | balanced=  0/128 | unk=128 | to=0
+  TriFold(b=48) m11 32b      | HR=1 | balanced=128/128 | unk=  0 | to=0
+  TriFold(b=48) m11 32b      | HR=2 | balanced=128/128 | unk=  0 | to=0
+  TriFold(b=48) m11 32b      | HR=3 | balanced= 35/128 | unk= 93 | to=0
+  TriFold(b=48) m11 32b      | HR=4 | balanced=  0/128 | unk=128 | to=0
+
+=== PART C: EXACT DRAT R0 & R0-R1 DIFFERENTIAL BOUNDS ===
+  PRF_S(m=0,t!=0) R0    b= 0 | UNSAT   |  0.00s | drat=76b0be8e6175
+  PRF_S(m=0,t!=0) R0    b=24 | UNSAT   |  7.48s | drat=172d80766e0d
+  PRF_S(m=0,t!=0) R0    b=30 | UNSAT   | 22.13s | drat=4ab8c914316c
+  PRF_S(m=0,t!=0) R0    b=35 | UNSAT   | 55.02s | drat=d9829e780c26
+  PRF_S(m=0,t!=0) R0-R1 b=30 | UNSAT   | 17.99s | drat=c57e259634c1
+  PRF_S(m=0,t!=0) R0-R1 b=35 | UNSAT   | 36.24s | drat=728787f904e4
+Traceback (most recent call last):
+  File "/home/devon/exp_v6/exp_v6_cbdp_drat.py", line 376, in <module>
+    main()
+    ~~~~^^
+  File "/home/devon/exp_v6/exp_v6_cbdp_drat.py", line 288, in main
+    st, dt, _, csha, dsha = e3.solve_with_drat(cnf, SOLVER, DRAT, verify_drat=True, timeout_s=60)
+                            ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/devon/exp_v5/exp3_drat_xu_clustering.py", line 253, in solve_with_drat
+    chk = subprocess.run([drat_bin, cnf_p, drat_p], capture_output=True, text=True, timeout=timeout_s)
+  File "/usr/lib/python3.14/subprocess.py", line 557, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/subprocess.py", line 1221, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/subprocess.py", line 2154, in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/subprocess.py", line 1268, in _check_timeout
+    raise TimeoutExpired(
+    ...<2 lines>...
+            stderr=b''.join(stderr_seq) if stderr_seq else None)
+subprocess.TimeoutExpired: Command '['/home/devon/arx-sat-bin/drat-trim', '/tmp/tmpkkk3hh0m/prob.cnf', '/tmp/tmpkkk3hh0m/proof.drat']' timed out after 60 seconds
