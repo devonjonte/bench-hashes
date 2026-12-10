@@ -1,0 +1,115 @@
+=== PART 1: CBDP MAX DEGREE (64B Quad XOF y/z/w/512b + 206b H_MSG_FIN vs 2call) ===
+  QuadXOF_Lower(y,256b)      | HR1=32       HR2=SAT(54)  HR3=SAT(54)  HR4=SAT(54) 
+  QuadXOF_Upper(z=s8^h)      | HR1=32       HR2=SAT(54)  HR3=SAT(54)  HR4=SAT(54) 
+  QuadXOF_Cross(w=s0^h)      | HR1=32       HR2=SAT(54)  HR3=SAT(54)  HR4=SAT(54) 
+  QuadXOF_Full512(y||z)      | HR1=32       HR2=SAT(54)  HR3=SAT(54)  HR4=SAT(54) 
+  0x2_H_MSG_FIN(32B,206b)    | HR1=63       HR2=252      HR3=SAT(256) HR4=SAT(256)
+  2call_H_MSG(64B,206b)      | HR1=63       HR2=313      HR3=509      HR4=SAT(512)
+
+=== PART 2: 32-BIT WORD CUBE BALANCED BITS ===
+  0x2_H_MSG_FIN 206b m7     | HR=1 | balanced=206/206 | unk=  0 | to=0
+  0x2_H_MSG_FIN 206b m7     | HR=2 | balanced= 48/206 | unk=158 | to=0
+  0x2_H_MSG_FIN 206b m7     | HR=3 | balanced=  0/206 | unk=206 | to=0
+  0x2_H_MSG_FIN 206b m7     | HR=4 | balanced=  0/206 | unk=206 | to=0
+  2call_H_MSG 206b m15      | HR=1 | balanced=206/206 | unk=  0 | to=0
+  2call_H_MSG 206b m15      | HR=2 | balanced=206/206 | unk=  0 | to=0
+  2call_H_MSG 206b m15      | HR=3 | balanced= 54/206 | unk=152 | to=0
+  2call_H_MSG 206b m15      | HR=4 | balanced=  0/206 | unk=206 | to=0
+  QuadXOF_Cross(w) tlo32    | HR=1 | balanced=237/256 | unk= 19 | to=0
+  QuadXOF_Cross(w) tlo32    | HR=2 | balanced= 27/256 | unk=229 | to=0
+  QuadXOF_Cross(w) tlo32    | HR=3 | balanced=  0/256 | unk=256 | to=0
+  QuadXOF_Cross(w) tlo32    | HR=4 | balanced=  0/256 | unk=256 | to=0
+  QuadXOF_Lower(y) tlo32    | HR=1 | balanced=218/256 | unk= 38 | to=0
+  QuadXOF_Lower(y) tlo32    | HR=2 | balanced=  1/256 | unk=255 | to=0
+  QuadXOF_Lower(y) tlo32    | HR=3 | balanced=  0/256 | unk=256 | to=0
+  QuadXOF_Lower(y) tlo32    | HR=4 | balanced=  0/256 | unk=256 | to=0
+  QuadXOF_Upper(z) tlo32    | HR=1 | balanced=237/256 | unk= 19 | to=0
+  QuadXOF_Upper(z) tlo32    | HR=2 | balanced= 27/256 | unk=229 | to=0
+  QuadXOF_Upper(z) tlo32    | HR=3 | balanced=  0/256 | unk=256 | to=0
+  QuadXOF_Upper(z) tlo32    | HR=4 | balanced=  0/256 | unk=256 | to=0
+
+=== PART 3: EXACT DRAT WALLEN LINEAR BOUNDS ON 64B QUAD XOF (m=0, t -> y vs z vs w vs 512b) ===
+  LIN_HR2_lower    b= 0 | UNSAT   |   0.0s | cnf=7bb0164ed651 drat=8ffaea3c0c89
+  LIN_HR2_lower    b= 1 | UNSAT   |   0.0s | cnf=0ec6b3bd25aa drat=e97417ec215b
+  LIN_HR2_lower    b= 2 | UNSAT   |   0.1s | cnf=b76a9e9d8213 drat=1656ab0b5828
+  LIN_HR2_lower    b= 3 | UNSAT   |   0.4s | cnf=0f8f82e734a8 drat=7cbf827572c0
+  LIN_HR2_lower    b= 4 | UNSAT   |   1.1s | cnf=05d607b22f33 drat=c18ac69f556b
+  LIN_HR2_lower    b= 6 | UNSAT   |   3.5s | cnf=a9b443519368 drat=3695c5af2410
+  LIN_HR2_lower    b= 8 | UNSAT   |  20.9s | cnf=37a20c11e3a1 drat=0ac46479bd38
+  LIN_HR2_lower    b=10 | UNSAT   |  48.7s | cnf=b3183c84ed1d drat=e4895d6d06fb
+  LIN_HR2_lower    b=12 | TIMEOUT |  90.0s | cnf=a114b289148a drat=None
+  LIN_HR2_lower    b=14 | TIMEOUT |  90.0s | cnf=5c335b56f706 drat=None
+  LIN_HR2_lower    b=16 | TIMEOUT |  90.0s | cnf=744e2fd19ddd drat=None
+  LIN_HR4_lower    b= 8 | UNSAT   |   9.1s | cnf=c556f8ff51ea drat=6fab4a777621
+  LIN_HR4_lower    b=12 | UNSAT   |  47.9s | cnf=eeebcd6696c4 drat=6f525fdc840c
+  LIN_HR4_lower    b=16 | TIMEOUT |  90.0s | cnf=b9a44ce019a3 drat=None
+  LIN_HR4_lower    b=20 | TIMEOUT |  90.0s | cnf=905768af7e09 drat=None
+  LIN_HR4_lower    b=24 | TIMEOUT |  90.0s | cnf=8cf6a50d5de2 drat=None
+  LIN_HR2_upper    b= 0 | UNSAT   |   0.0s | cnf=15ac3303409b drat=52984de1ff49
+  LIN_HR2_upper    b= 1 | UNSAT   |   0.0s | cnf=95ed0fabfbd1 drat=c8a4608724b2
+  LIN_HR2_upper    b= 2 | UNSAT   |   0.1s | cnf=83b49859c135 drat=4969b43039b2
+  LIN_HR2_upper    b= 3 | UNSAT   |   0.3s | cnf=a658c1905792 drat=c568d82fdff2
+  LIN_HR2_upper    b= 4 | UNSAT   |   0.7s | cnf=5c9d10e29cee drat=220c178cb07d
+  LIN_HR2_upper    b= 6 | UNSAT   |   2.2s | cnf=e35196fc90c5 drat=d8445c3f9f28
+  LIN_HR2_upper    b= 8 | UNSAT   |   6.1s | cnf=13a23c5c76b2 drat=4a65695c66e7
+  LIN_HR2_upper    b=10 | UNSAT   |  12.7s | cnf=43f06949032b drat=6db52890067a
+  LIN_HR2_upper    b=12 | UNSAT   |  35.1s | cnf=eba2bd20e96a drat=6b36c9ae6a3e
+  LIN_HR2_upper    b=14 | TIMEOUT |  90.0s | cnf=7c4087dd36d9 drat=None
+  LIN_HR2_upper    b=16 | TIMEOUT |  90.0s | cnf=0f22ac179dd0 drat=None
+  LIN_HR4_upper    b= 8 | UNSAT   |   3.8s | cnf=ca765f7bc85f drat=354546ac1489
+  LIN_HR4_upper    b=12 | UNSAT   |  15.8s | cnf=07d7cb8cce84 drat=6b958bc06812
+  LIN_HR4_upper    b=16 | UNSAT   |  73.8s | cnf=76136a251b66 drat=566e0bedaf62
+  LIN_HR4_upper    b=20 | TIMEOUT |  90.0s | cnf=ba97fcc4261b drat=None
+  LIN_HR4_upper    b=24 | TIMEOUT |  90.0s | cnf=41f030e33428 drat=None
+  LIN_HR2_cross    b= 0 | UNSAT   |   0.0s | cnf=369b7e118d66 drat=e9c648515be4
+  LIN_HR2_cross    b= 1 | UNSAT   |   0.0s | cnf=473c549440fc drat=ee8e6458d888
+  LIN_HR2_cross    b= 2 | UNSAT   |   0.2s | cnf=1f4b53efac19 drat=488485e21516
+  LIN_HR2_cross    b= 3 | UNSAT   |   0.3s | cnf=3ffd011d6e96 drat=ea9738a6858f
+  LIN_HR2_cross    b= 4 | UNSAT   |   1.0s | cnf=9ec80e7b6dcf drat=aa84e52530b1
+  LIN_HR2_cross    b= 6 | UNSAT   |   3.3s | cnf=555923e38455 drat=9fe5aabaa515
+  LIN_HR2_cross    b= 8 | UNSAT   |   7.5s | cnf=85730f0a060d drat=8d29215fcdf3
+  LIN_HR2_cross    b=10 | UNSAT   |  21.7s | cnf=2c0e40202a6f drat=14d0a9839f6a
+  LIN_HR2_cross    b=12 | UNSAT   |  45.9s | cnf=85dda3f19467 drat=ed15f8d922b1
+  LIN_HR2_cross    b=14 | TIMEOUT |  90.0s | cnf=5ab1bb4f8c6f drat=None
+  LIN_HR2_cross    b=16 | TIMEOUT |  90.0s | cnf=1c1a228bf85e drat=None
+  LIN_HR4_cross    b= 8 | UNSAT   |   3.2s | cnf=820352cc5a29 drat=9f61730a4e72
+  LIN_HR4_cross    b=12 | UNSAT   |  27.8s | cnf=58efab94acee drat=174a36c6ba46
+  LIN_HR4_cross    b=16 | TIMEOUT |  90.0s | cnf=fe2b6fba718f drat=None
+  LIN_HR4_cross    b=20 | TIMEOUT |  90.0s | cnf=2b9e7289a692 drat=None
+  LIN_HR4_cross    b=24 | TIMEOUT |  90.0s | cnf=643a95a3b330 drat=None
+  LIN_HR2_full512  b= 0 | UNSAT   |   0.0s | cnf=8a0315b9fddc drat=3f7ef3c259af
+  LIN_HR2_full512  b= 1 | SAT     |   0.0s | cnf=ce18968afcec drat=None
+  LIN_HR2_full512  b= 2 | SAT     |   0.0s | cnf=16d8b1834440 drat=None
+  LIN_HR2_full512  b= 3 | SAT     |   0.0s | cnf=4d5bea84f3c3 drat=None
+  LIN_HR2_full512  b= 4 | SAT     |   0.0s | cnf=199cca6a7308 drat=None
+  LIN_HR2_full512  b= 6 | SAT     |   0.0s | cnf=ad66c9971c4c drat=None
+  LIN_HR2_full512  b= 8 | SAT     |   0.0s | cnf=e934bb901e01 drat=None
+  LIN_HR2_full512  b=10 | SAT     |   0.0s | cnf=1d256f691f7d drat=None
+  LIN_HR2_full512  b=12 | SAT     |   0.1s | cnf=64cc448f6c0f drat=None
+  LIN_HR2_full512  b=14 | SAT     |   0.1s | cnf=3e78a5b69ab6 drat=None
+  LIN_HR2_full512  b=16 | SAT     |   0.1s | cnf=03025e5d79ed drat=None
+  LIN_HR4_full512  b= 8 | UNSAT   |  17.6s | cnf=e89d89538589 drat=a8c687613e8d
+  LIN_HR4_full512  b=12 | TIMEOUT |  90.0s | cnf=38a426c4ef7a drat=None
+  LIN_HR4_full512  b=16 | TIMEOUT |  90.0s | cnf=d6d78009c02f drat=None
+  LIN_HR4_full512  b=20 | TIMEOUT |  90.0s | cnf=72322ce9fa55 drat=None
+  LIN_HR4_full512  b=24 | TIMEOUT |  90.0s | cnf=a93c1c249796 drat=None
+
+=== PART 4: RX MISMATCH ACROSS ALL 12 DOMAINS (0x1..0xC in t[57:54]) & EXPOSURE MATH ===
+  dom=0x1 (b=32, t_hi=0x00400000): min RX = 64 bits (at rot=14)
+  dom=0x2 (b=32, t_hi=0x00800000): min RX = 64 bits (at rot=14)
+  dom=0x3 (b=32, t_hi=0x00c00000): min RX = 66 bits (at rot=14)
+  dom=0x4 (b= 0, t_hi=0x01000000): min RX = 62 bits (at rot=14)
+  dom=0x5 (b=16, t_hi=0x01400000): min RX = 66 bits (at rot=14)
+  dom=0x6 (b=32, t_hi=0x01800000): min RX = 66 bits (at rot=14)
+  dom=0x7 (b=64, t_hi=0x01c00000): min RX = 68 bits (at rot=14)
+  dom=0x8 (b= 0, t_hi=0x02000000): min RX = 62 bits (at rot=14)
+  dom=0x9 (b=16, t_hi=0x02400000): min RX = 66 bits (at rot=14)
+  dom=0xA (b=64, t_hi=0x02800000): min RX = 66 bits (at rot=14)
+  dom=0xB (b=32, t_hi=0x02c00000): min RX = 68 bits (at rot=14)
+  dom=0xC (b=32, t_hi=0x03000000): min RX = 66 bits (at rot=14)
+  0x8 WOTS_PRF (6 raw chains / 64 per WOTS leaf):
+    E[full 512-bit 4-lane quads] per leaf   = 3.777291e-04 (~1.1332e-03/sig)
+    E[matching (y_r, z_r) pairs] per leaf   = 0.2381 (~0.714/sig)
+    Over q_s=10^9 sigs (654.86M distinct WOTS leaves):
+      Expected COMPLETE 512-bit full-state blocks = 247,361
+      Expected matching (y_r, z_r) cross-lane pairs = 155,919,911
