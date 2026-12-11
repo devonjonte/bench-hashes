@@ -1780,15 +1780,46 @@ theorem forsWide_eq_forsStream {D : Type} (H32 : D → D → Nat → D) (j : Nat
     unfold forsWideStep forsAscentUpTo
     rw [ih i]
 
-#print axioms exact_div_u64_sound
-#print axioms exact_div_u32_sound
-#print axioms runCnsMixed_eq_spec
-#print axioms specCnsLoop_popcount
-#print axioms wotsVerifyAarch64_eq_spec
-#print axioms wotsVerifyX86_64_eq_spec
-#print axioms wotsVerifyLowStack_eq_spec
-#print axioms wotsVerifyStreaming_eq_spec
-#print axioms all_four_wots_verify_paths_identical
-#print axioms forsWide_eq_forsStream
-
 end BlincsVerifyImpl
+
+/-! ## Complete Kernel Axiom Audit (40/40 public theorems; standard Lean axioms only) -/
+#print axioms BlincsVerifyImpl.checkOddInvAll_true
+#print axioms BlincsVerifyImpl.oddInv_spec_of_mem
+#print axioms BlincsVerifyImpl.exact_div_u64_sound
+#print axioms BlincsVerifyImpl.exact_div_u32_sound
+#print axioms BlincsVerifyImpl.getD_pascalStep
+#print axioms BlincsVerifyImpl.choose_zero
+#print axioms BlincsVerifyImpl.choose_succ_succ
+#print axioms BlincsVerifyImpl.choose_gt
+#print axioms BlincsVerifyImpl.choose_self
+#print axioms BlincsVerifyImpl.choose_mul_pick
+#print axioms BlincsVerifyImpl.choose_mul_skip
+#print axioms BlincsVerifyImpl.checkChooseBounds_true
+#print axioms BlincsVerifyImpl.choose_mul_lt_u64
+#print axioms BlincsVerifyImpl.choose_mul_lt_u32
+#print axioms BlincsVerifyImpl.choose_lt_u64
+#print axioms BlincsVerifyImpl.choose_lt_u32
+#print axioms BlincsVerifyImpl.u64_or_bit_toNat
+#print axioms BlincsVerifyImpl.cnsStepU64_invariant
+#print axioms BlincsVerifyImpl.cnsStepU32_invariant
+#print axioms BlincsVerifyImpl.runCnsU32_eq_spec
+#print axioms BlincsVerifyImpl.runCnsU64Until_26_spec
+#print axioms BlincsVerifyImpl.blincs_slice_rank_bounds
+#print axioms BlincsVerifyImpl.runCnsMixed_eq_spec
+#print axioms BlincsVerifyImpl.testBit_or_bit
+#print axioms BlincsVerifyImpl.specCnsLoop_popcount
+#print axioms BlincsVerifyImpl.wots_mt_exact_step_accounting
+#print axioms BlincsVerifyImpl.partitionByMask_spec
+#print axioms BlincsVerifyImpl.tWotsChain_add_eq
+#print axioms BlincsVerifyImpl.tWotsQuad_add_eq
+#print axioms BlincsVerifyImpl.scatterList_mem
+#print axioms BlincsVerifyImpl.scatterList_not_mem
+#print axioms BlincsVerifyImpl.stepLoop4_eq_specChainEnd
+#print axioms BlincsVerifyImpl.wotsVerifyAarch64_eq_spec
+#print axioms BlincsVerifyImpl.wotsVerifyX86_64_eq_spec
+#print axioms BlincsVerifyImpl.wotsVerifyLowStack_eq_spec
+#print axioms BlincsVerifyImpl.wotsVerifyStreaming_eq_spec
+#print axioms BlincsVerifyImpl.all_four_wots_verify_paths_identical
+#print axioms BlincsVerifyImpl.ht_coords_bijective
+#print axioms BlincsVerifyImpl.verifier_payload_bounds
+#print axioms BlincsVerifyImpl.forsWide_eq_forsStream

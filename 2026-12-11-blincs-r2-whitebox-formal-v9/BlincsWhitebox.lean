@@ -683,11 +683,20 @@ theorem study_v9_certified_7r_bounds (a b c d : List Nat) :
 
 end BlincsWhitebox
 
-/-! ## Section 7: Kernel Axiom Audit (Strictly Standard Lean Axioms Only!) -/
-#print axioms BlincsWhitebox.study_v9_certified_7r_bounds
+/-! ## Complete Kernel Axiom Audit (46/46 public theorems; standard Lean axioms only) -/
+#print axioms BlincsWhitebox.msgPerm_left_inv
+#print axioms BlincsWhitebox.msgPerm_right_inv
 #print axioms BlincsWhitebox.msgPerm_injective
+#print axioms BlincsWhitebox.rotl32_rotr32
+#print axioms BlincsWhitebox.rotr32_rotl32
+#print axioms BlincsWhitebox.w32_xor_cancel
+#print axioms BlincsWhitebox.w32_add_sub_cancel
+#print axioms BlincsWhitebox.w32_sub_add_cancel
 #print axioms BlincsWhitebox.quarterRound_left_inv
 #print axioms BlincsWhitebox.quarterRound_right_inv
+#print axioms BlincsWhitebox.colHalfRound_left_inv
+#print axioms BlincsWhitebox.diagHalfRound_left_inv
+#print axioms BlincsWhitebox.blake3Round_left_inv
 #print axioms BlincsWhitebox.blake3Perm_left_inv
 #print axioms BlincsWhitebox.blake3_empty_kat
 #print axioms BlincsWhitebox.blincs_r2_dom4_fors_prf_kat
@@ -696,10 +705,12 @@ end BlincsWhitebox
 #print axioms BlincsWhitebox.structured_disjoint_from_raw_msg
 #print axioms BlincsWhitebox.structured_domains_pairwise_disjoint
 #print axioms BlincsWhitebox.single_block_flag_ne_parent
+#print axioms BlincsWhitebox.w32_xor_mid_cancel
 #print axioms BlincsWhitebox.r1_quad_xof_exposes_key_feedforward
 #print axioms BlincsWhitebox.r2_folded_output_unique_fiber
 #print axioms BlincsWhitebox.r2_folded_output_key_independent
 #print axioms BlincsWhitebox.r2_backward_pnb_hits_any_c
+#print axioms BlincsWhitebox.weightSum_append
 #print axioms BlincsWhitebox.subblock_superadditivity
 #print axioms BlincsWhitebox.four_block_superadditivity
 #print axioms BlincsWhitebox.cutting_plane_4hr_sound
@@ -708,9 +719,14 @@ end BlincsWhitebox
 #print axioms BlincsWhitebox.rotCol_comm_blake3Round_m0
 #print axioms BlincsWhitebox.rotCol_preserves_folded_mask
 #print axioms BlincsWhitebox.exists_rotCol_active_col0
+#print axioms BlincsWhitebox.edge_eq
+#print axioms BlincsWhitebox.reachStep_sound
+#print axioms BlincsWhitebox.reachN_sound
+#print axioms BlincsWhitebox.allReached5_cert
 #print axioms BlincsWhitebox.msg_perm_mitm_no_3round_disjoint_split
 #print axioms BlincsWhitebox.lipmaa_moriai_32bit_sound
 #print axioms BlincsWhitebox.multiuser_256b_seed_isolation
 #print axioms BlincsWhitebox.wots_mt_exact_parameters
 #print axioms BlincsWhitebox.crqc_blake3f_exact_adder_counts
 #print axioms BlincsWhitebox.study_v8_certified_7r_bounds
+#print axioms BlincsWhitebox.study_v9_certified_7r_bounds
