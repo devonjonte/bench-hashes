@@ -1,0 +1,72 @@
+=== 1. LEAN 4.34.1 VERIFICATION (HurdleProofs.lean) ===
+'StructuralHurdles.sha256_s0_injective' depends on axioms: [propext, Classical.choice, Quot.sound]
+'StructuralHurdles.sha256_r39_reignites_at_step40' depends on axioms: [propext, Classical.choice, Quot.sound]
+'StructuralHurdles.sha256_shift_boundary_obstruction' depends on axioms: [propext, Classical.choice, Quot.sound]
+'StructuralHurdles.blake3_G_injective_in_msg' depends on axioms: [propext, Quot.sound]
+'StructuralHurdles.blake3_G_y_diff_activates_all_four_outputs' depends on axioms: [propext, Quot.sound]
+'StructuralHurdles.blake3_r2_placement_w4_w5' does not depend on any axioms
+
+=== 2. SHA-256 40-STEP COMPLETE STRUCTURAL HURDLE ===
+=== 1. EXACT GF(2) BIJECTIVITY OF SHA-256 sigma_0 AND sigma_1 ===
+  rank(sigma_0) = 32/32, rank(sigma_1) = 32/32
+
+=== 2. EXACT GF(2) NULLITY COLLAPSE AT R=40 ({W_0..W_{s-1}=0, W_{R-t}..W_{R-1}=0}) ===
+  R=38:
+    s=7: t=8:34  t=9:14  t=10:12  t=11:4  t=12:2  t=13:0
+    s=8: t=8:4  t=9:2  t=10:2  t=11:2  t=12:0  t=13:0
+    s=9: t=8:0  t=9:0  t=10:0  t=11:0  t=12:0  t=13:0
+  R=39:
+    s=7: t=8:32  t=9:3  t=10:2  t=11:2  t=12:2  t=13:0
+    s=8: t=8:2  t=9:2  t=10:2  t=11:2  t=12:2  t=13:0
+    s=9: t=8:0  t=9:0  t=10:0  t=11:0  t=12:0  t=13:0
+  R=40:
+    s=7: t=8:32  t=9:1  t=10:0  t=11:0  t=12:0  t=13:0
+    s=8: t=8:2  t=9:0  t=10:0  t=11:0  t=12:0  t=13:0
+    s=9: t=8:0  t=9:0  t=10:0  t=11:0  t=12:0  t=13:0
+
+=== 3. EXACT MIN ACTIVE WORDS BY (R, start_zeros) FOR tail >= 12 ===
+  R=38: s=0:6  s=1:6  s=2:6  s=3:6  s=4:6  s=5:6  s=6:6  s=7:6  s=8:6  s=9:11  s=10:11
+  R=39: s=0:6  s=1:6  s=2:6  s=3:6  s=4:6  s=5:6  s=6:6  s=7:6  s=8:6  s=9:11  s=10:12
+  R=40: s=0:7  s=1:7  s=2:7  s=3:10  s=4:10  s=5:11  s=6:11  s=7:11  s=8:11  s=9:11  s=10:11
+  R=41: s=0:7  s=1:7  s=2:7  s=3:10  s=4:10  s=5:10  s=6:11  s=7:11  s=8:11  s=9:11  s=10:11
+
+=== 4. EXACT MIN ACTIVE WORDS IN UNCONTROLLED TAIL (t >= 18) FOR s >= 8, tail >= 12 ===
+  R=38: min_active_total(s>=8,t>=12)= 6  |  min_active_in_tail(t>=18)= 2
+  R=39: min_active_total(s>=8,t>=12)= 6  |  min_active_in_tail(t>=18)= 2
+  R=40: min_active_total(s>=8,t>=12)=11  |  min_active_in_tail(t>=18)= 7
+  R=41: min_active_total(s>=8,t>=12)=11  |  min_active_in_tail(t>=18)= 7
+  R=48: min_active_total(s>=8,t>=12)=11  |  min_active_in_tail(t>=18)= 5
+  R=64: min_active_total(s>=8,t>=12)=14  |  min_active_in_tail(t>=18)=10
+
+=== 5. EXHAUSTIVE LIST OF MINIMAL R=40 SCHEDULES (tail >= 12, active <= 8) ===
+  w=7 start=0 (free A's=0!) last=26 active=[0, 9, 10, 12, 17, 25, 26]
+  w=7 start=1 (free A's=0!) last=26 active=[1, 9, 10, 12, 17, 25, 26]
+  w=7 start=2 (free A's=0!) last=27 active=[2, 10, 11, 13, 18, 26, 27]
+  w=8 start=0 (free A's=0!) last=26 active=[0, 1, 9, 10, 12, 17, 25, 26]
+  w=8 start=0 (free A's=0!) last=27 active=[0, 1, 10, 11, 13, 18, 26, 27]
+  w=8 start=0 (free A's=0!) last=26 active=[0, 2, 9, 11, 12, 17, 25, 26]
+  w=8 start=1 (free A's=0!) last=26 active=[1, 2, 9, 11, 12, 17, 25, 26]
+  w=8 start=1 (free A's=0!) last=26 active=[1, 3, 9, 11, 12, 17, 25, 26]
+  w=8 start=2 (free A's=0!) last=27 active=[2, 3, 10, 12, 13, 18, 26, 27]
+  w=8 start=2 (free A's=0!) last=27 active=[2, 4, 10, 12, 13, 18, 26, 27]
+
+=== 6. EXHAUSTIVE LIST OF MINIMAL R=40 FREE-WORD SCHEDULES (s >= 5, tail >= 11, active <= 9) ===
+  w=9 start=9 last=28 tail=11 active=[9, 10, 14, 17, 19, 25, 26, 27, 28]
+
+=== 3. BLAKE3 3-ROUND ALGEBRAIC HURDLE ===
+=== PART 1: EXACT ALGEBRAIC ANATOMY OF 2-ROUND vs 3-ROUND BLAKE3 ===
+Round 0 columns (g, x, y): [(0, 0, 1), (1, 2, 3), (2, 4, 5), (3, 6, 7)]
+Round 0 diags   (g, x, y): [(0, 8, 9), (1, 10, 11), (2, 12, 13), (3, 14, 15)]
+Round 1 columns (g, x, y): [(0, 2, 6), (1, 3, 10), (2, 7, 0), (3, 4, 13)]
+Round 1 diags   (g, x, y): [(0, 1, 11), (1, 12, 5), (2, 9, 14), (3, 15, 8)]
+Round 2 columns (g, x, y): [(0, 3, 4), (1, 10, 12), (2, 13, 2), (3, 7, 14)]
+Round 2 diags   (g, x, y): [(0, 6, 5), (1, 9, 0), (2, 11, 15), (3, 8, 1)]
+
+Exact trajectory of K2-canceled words (w4, w5):
+  Round 0: w4 -> Col 2 (x)      | w5 -> Col 2 (y)
+  Round 1: w4 -> Col 3 (x)      | w5 -> Diag 1 (y)
+  Round 2: w4 -> Col 0 (y)      | w5 -> Diag 0 (y)
+
+Round-1 active Z words (from E1 & E3): [1, 3, 4, 6, 9, 11, 12, 14]
+Round-2 columns hit (incl. w4 in Col 0): [0, 1, 2, 3] (ALL 4/4 COLUMNS ACTIVE!)
+Even if Delta Z_R1 == 0 miraculously, w4 alone in R2_Col0 hits R2_Diags [0, 1, 2, 3] -> output words [0, 1, 2, 3, 4, 5, 6, 7] (ALL 8/8 OUTPUT WORDS!)
