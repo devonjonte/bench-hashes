@@ -1,0 +1,49 @@
+[G_lin_lsb     ] opt_w= 0 | {'w_min': 0, 'single_cor2_bits': 0, 'parseval_cor2_bits': -0.0, 'parseval_clust_bits': 0.0, 'max_constructive_cor2_bits': -0.0, 'exact_up_to_w': 12, 'total_trails': 1} | z3=None | 0.01s
+[G_diff_lsb    ] opt_w= 4 | {'w_min': 4, 'eff_hull_bits': 4.0, 'clustering_bits': 0.0, 'exact_up_to_w': 16, 'total_trails': 1} | z3={'checked': 1, 'sat': 1, 'ghost': 0, 'unknown': 0} | 0.05s
+[Lin_free_HR2  ] opt_w= 1 | {'w_min': 1, 'single_cor2_bits': 2, 'parseval_cor2_bits': 2.0, 'parseval_clust_bits': 0.0, 'max_constructive_cor2_bits': 2.0, 'exact_up_to_w': 11, 'total_trails': 1} | z3=None | 0.09s
+[Diff_free_HR2 ] opt_w= 2 | {'w_min': 2, 'eff_hull_bits': 2.0, 'clustering_bits': 0.0, 'exact_up_to_w': 14, 'total_trails': 1} | z3={'checked': 1, 'sat': 1, 'ghost': 0, 'unknown': 0} | 0.21s
+[Diff_0x4_HR2  ] opt_w=37 | {'w_min': 37, 'eff_hull_bits': 36.9556, 'clustering_bits': 0.0444, 'exact_up_to_w': 45, 'total_trails': 2} | z3={'checked': 2, 'sat': 2, 'ghost': 0, 'unknown': 0} | 0.93s
+[Lin_free_HR3  ] opt_w= 6 | {'w_min': 6, 'single_cor2_bits': 12, 'parseval_cor2_bits': 11.9069, 'parseval_clust_bits': 0.0931, 'max_constructive_cor2_bits': 11.1727, 'exact_up_to_w': 14, 'total_trails': 5} | z3=None | 1.41s
+[Diff_free_HR3 ] opt_w=12 | {'w_min': 12, 'eff_hull_bits': 12.0, 'clustering_bits': 0.0, 'exact_up_to_w': 22, 'total_trails': 1} | z3={'checked': 1, 'sat': 1, 'ghost': 0, 'unknown': 0} | 2.5s
+[QuadColl_HR2  ] opt_w= 6 | {'w_min': 6, 'eff_hull_bits': 6.0, 'clustering_bits': 0.0, 'exact_up_to_w': 16, 'total_trails': 1} | z3={'checked': 1, 'sat': 0, 'ghost': 1, 'unknown': 0} | 3.6s
+concurrent.futures.process._RemoteTraceback: 
+"""
+Traceback (most recent call last):
+  File "/usr/lib/python3.14/concurrent/futures/process.py", line 254, in _process_worker
+    r = call_item.fn(*call_item.args, **call_item.kwargs)
+  File "/home/devon/breakthroughs/bt1_arx_hulls/bt1_hull_enum.py", line 405, in analyze_case
+    vals = solve_model(cnf, timeout=180)
+  File "/home/devon/breakthroughs/bt1_arx_hulls/bt1_hull_enum.py", line 41, in solve_model
+    p = subprocess.run([KISSAT, cp], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                       text=True, timeout=timeout)
+  File "/usr/lib/python3.14/subprocess.py", line 557, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/subprocess.py", line 1221, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/subprocess.py", line 2154, in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/subprocess.py", line 1268, in _check_timeout
+    raise TimeoutExpired(
+    ...<2 lines>...
+            stderr=b''.join(stderr_seq) if stderr_seq else None)
+subprocess.TimeoutExpired: Command '['/home/devon/arx-sat-bin/kissat', '/tmp/bt1_opt_bkvn9pxc/q.cnf']' timed out after 180 seconds
+"""
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/devon/breakthroughs/bt1_arx_hulls/bt1_hull_enum.py", line 479, in <module>
+    main()
+    ~~~~^^
+  File "/home/devon/breakthroughs/bt1_arx_hulls/bt1_hull_enum.py", line 470, in main
+    results.append(fut.result())
+                   ~~~~~~~~~~^^
+  File "/usr/lib/python3.14/concurrent/futures/_base.py", line 443, in result
+    return self.__get_result()
+           ~~~~~~~~~~~~~~~~~^^
+  File "/usr/lib/python3.14/concurrent/futures/_base.py", line 395, in __get_result
+    raise self._exception
+subprocess.TimeoutExpired: Command '['/home/devon/arx-sat-bin/kissat', '/tmp/bt1_opt_bkvn9pxc/q.cnf']' timed out after 180 seconds
