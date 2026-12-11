@@ -1,0 +1,61 @@
+=== 1. EXACT ROWS 18..23 (count.cpp, zero Monte Carlo) ===
+X count 12288 Y projections 4 on 15 bits
+XY count 3221225472 XYZ count 369435907307504 separate 26388290083370
+Z30=0 U 2/64 UV 2/16384 T 1/2
+Z30=1 U 2/64 UV 2/16384 T 1/2
+
+=== 2. EXACT ROWS 24..38 & ALL 128 sigma_0(W_11) SIGN CLASSES ===
+=== EXACT PARTITION OF ALL 128 SIGN CLASSES OF sigma_0(W_11) ===
+    8 classes: Pr[R26]=1/256 (2^-8.000000)        | no-carry=1/512   | Full R18..38=2^-74.437758
+   16 classes: Pr[R26]=17/8192 (2^-8.912537)      | no-carry=1/512   | Full R18..38=2^-75.350295
+    8 classes: Pr[R26]=1/512 (2^-9.000000)        | no-carry=1/512   | Full R18..38=2^-75.437758
+    8 classes: Pr[R26]=1/512 (2^-9.000000)        | no-carry=0       | Full R18..38=2^-75.437758
+   16 classes: Pr[R26]=1/8192 (2^-13.000000)      | no-carry=0       | Full R18..38=2^-79.437758
+   72 classes: Pr[R26]=0                          | no-carry=0       | Full R18..38=0 (IMPOSSIBLE)
+
+=== GLOBAL OPTIMALITY OVER ALL 2^32 TARGETS T (ANY W_11) ===
+  Global maximum Pr[R26] = 1/256 = 2^-8.000000, attained by exactly 8 targets T (ALL 8 inside the 128 classes!).
+
+=== EXACT ROW 28 (W_26 + 2^30) ===
+  no-carry (W26[30]=0): 1/16 = 2^-4.000000
+  carry    (W26[30]=1): 1/128 = 2^-7.000000
+  TOTAL Row 28        : 9/128 = 2^-3.830075 (+0.169925 bits vs 2^-4)
+
+=== EXACT CLOSED-FORM FULL TAIL PROBABILITY (ROWS 18..38, ZERO MONTE CARLO) ===
+  Good class (0xe000be60, Table 12): 207807697860471/5316911983139663491615228241121378304 = 2^-74.437758  (arXiv:2611.38903 SMC: 2^-74.45 [-74.49,-74.41])
+  Pub class  (0xdfff4160, Table 11): 3532730863628007/170141183460469231731687303715884105728 = 2^-75.350295  (arXiv:2611.38903 SMC: 2^-75.36)
+  Exact good-vs-pub ratio: 32/17 = +0.912537 bits (Table 5 SMC: +0.90 bits)
+
+=== EXACT TABLE 5 MULTI-PATH AMPLIFICATION FACTORS ===
+  Steps 20..21 signed-path sum : 13.999994x = +3.807354 bits (Table 5 SMC: +3.75..3.91 b)
+  Rows 24..38 carries (good)   : 9/4 = 2.250000x = +1.169925 bits (Table 5 SMC: +1.16 [1.12,1.19] b)
+  Rows 24..38 carries (pub)    : 153/128 = 1.195312x = +0.257388 bits (Table 5 SMC: +0.26 [0.24,0.28] b)
+  Strict redundant cond (R24+) : 2 = +1.000000 bits (Table 5 SMC: +0.99 / +1.01 b)
+  TOTAL gain (good class)      : +5.977279 bits (Table 5 direct: +5.97 b)
+  TOTAL gain (published pair)  : +5.064742 bits (Table 5 direct: +5.05 b)
+
+=== 3. EXACT 40-STEP SHA-256 MESSAGE-SCHEDULE HURDLE ===
+=== EXACT SHA-256 WORD-LEVEL MESSAGE-SCHEDULE ACTIVE-WORD HURDLE ===
+Sound lower bound: any valid differential (modular OR XOR) satisfies W_t=0 if 0 taps active,
+and W_t!=0 if exactly 1 tap among {W_{t-2}, W_{t-7}, W_{t-15}, W_{t-16}} is active.
+
+Rounds | Unconstrained | tail>=10 (any) | tail>=12 (any) | start>=7,t>=12 | start>=8,t>=12 | start>=8,t>=13
+---------------------------------------------------------------------------------------------------------
+    36 |             5 |              6 |              6 |             10 |             10 |             11
+    37 |             6 |              6 |              6 |              6 |             11 |             11
+    38 |             6 |              6 |              6 |              6 |              6 |             11
+    39 |             6 |              6 |              6 |              6 |              6 |              6
+    40 |             7 |              7 |              7 |             11 |             11 |             12
+    41 |             7 |              7 |              7 |             11 |             11 |             12
+    42 |             7 |              8 |              8 |             11 |             11 |             12
+    44 |             7 |              8 |              8 |             11 |             11 |             11
+    48 |             8 |             10 |             10 |             11 |             11 |             12
+    52 |            10 |             11 |             11 |             13 |             13 |             13
+    64 |            13 |             14 |             14 |             14 |             14 |             14
+
+=== LOCAL-COLLISION WINDOW CLIFF AT R = 40 (FREE-WORD CLAW+LIST REGIME, start >= 7 or 8) ===
+  R=38 (W_0..W_7=0, keeping 4 free words A_0..A_3): zero_tail>=0: 6, zero_tail>=8: 6, zero_tail>=10: 6, zero_tail>=12: 6, zero_tail>=13: 11
+  R=39 (W_0..W_7=0, keeping 4 free words A_0..A_3): zero_tail>=0: 6, zero_tail>=8: 6, zero_tail>=10: 6, zero_tail>=12: 6, zero_tail>=13: 6
+  R=40 (W_0..W_7=0, keeping 4 free words A_0..A_3): zero_tail>=0: 7, zero_tail>=8: 9, zero_tail>=10: 9, zero_tail>=12: 11, zero_tail>=13: 12
+  R=41 (W_0..W_7=0, keeping 4 free words A_0..A_3): zero_tail>=0: 7, zero_tail>=8: 9, zero_tail>=10: 9, zero_tail>=12: 11, zero_tail>=13: 12
+  R=42 (W_0..W_7=0, keeping 4 free words A_0..A_3): zero_tail>=0: 7, zero_tail>=8: 10, zero_tail>=10: 10, zero_tail>=12: 11, zero_tail>=13: 12
