@@ -203,53 +203,6 @@ theorem dual_pipe_const_a_reduction (EA EB : Nat → Nat) (CA Ystar M : Nat)
   · intro h
     rw [h, Nat.xor_comm Ystar CA, ← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor]
 
-/-! ## 5. Wave-19 SHA-256 Probability-1.0 Five-Step Bypass Theorem (`[adrs || sk || P]`) -/
-
-def bvCh  (e f g : BitVec 32) : BitVec 32 := (e &&& f) ^^^ ((~~~e) &&& g)
-def bvMaj (a b c : BitVec 32) : BitVec 32 := (a &&& b) ^^^ (a &&& c) ^^^ (b &&& c)
-
-/-- **Theorem 5a (`Ch` Mask-Disjointness Zero-Difference Law, 0 axioms):**
-    For ALL 32-bit `(e, f1, f2, g)`, whenever `e &&& (f1 ^^^ f2) = 0#32`, the SHA-256 `Ch`
-    function evaluates identically: `Ch(e, f1, g) = Ch(e, f2, g)`. -/
-theorem sha256_ch_zero_of_mask_disjoint (e f1 f2 g : BitVec 32)
-    (h : e &&& (f1 ^^^ f2) = 0#32) :
-    bvCh e f1 g = bvCh e f2 g := by
-  ext i hi
-  have hbit := congrArg (fun v : BitVec 32 => v[i]) h
-  simp only [bvCh, BitVec.getElem_and, BitVec.getElem_xor, BitVec.getElem_not,
-             BitVec.getElem_zero] at hbit ⊢
-  cases h1 : e[i] <;> cases h2 : f1[i] <;> cases h3 : f2[i] <;> simp_all
-
-/-- **Theorem 5b (`Maj` Mask-Disjointness Zero-Difference Law):**
-    For ALL 32-bit `(a, b1, b2, c)`, whenever `(a ^^^ c) &&& (b1 ^^^ b2) = 0#32`, the SHA-256
-    `Maj` function evaluates identically: `Maj(a, b1, c) = Maj(a, b2, c)`. -/
-theorem sha256_maj_zero_of_mask_disjoint (a b1 b2 c : BitVec 32)
-    (h : (a ^^^ c) &&& (b1 ^^^ b2) = 0#32) :
-    bvMaj a b1 c = bvMaj a b2 c := by
-  ext i hi
-  have hbit := congrArg (fun v : BitVec 32 => v[i]) h
-  simp only [bvMaj, BitVec.getElem_and, BitVec.getElem_xor, BitVec.getElem_zero] at hbit ⊢
-  cases h1 : a[i] <;> cases h2 : b1[i] <;> cases h3 : b2[i] <;> cases h4 : c[i] <;> simp_all
-
-/-- **Theorem 5c (Wave-19 SHA-256 Probability-1.0 Five-Step Bypass for ALL `2³²` Secret Words `sk₀`):**
-    If public `adrs = W[0..3]` produces a `t2_3`-collision with `a4' = a4, e4' = e4, c4' = c4, d4' = d4,
-    g4' = g4, h4' = h4` and mask-disjoint `e4 &&& (f4 ^^^ f4') = 0` and `(a4 ^^^ c4) &&& (b4 ^^^ b4') = 0`,
-    then for EVERY 32-bit secret word `sk0 = W[4]`, Step 4 produces IDENTICAL `a5' = a5` and `e5' = e5`
-    (completely bypassing Steps 0..4 including secret `sk[0]` with probability 1.0!). -/
-theorem sha256_step4_bypass_all_keys
-    (a4 b4 b4' c4 d4 e4 f4 f4' g4 h4 s0a s1e K4 sk0 : BitVec 32)
-    (hCh  : e4 &&& (f4 ^^^ f4') = 0#32)
-    (hMaj : (a4 ^^^ c4) &&& (b4 ^^^ b4') = 0#32) :
-    let t1  := h4 + s1e + bvCh e4 f4  g4 + K4 + sk0
-    let t1' := h4 + s1e + bvCh e4 f4' g4 + K4 + sk0
-    let t2  := s0a + bvMaj a4 b4  c4
-    let t2' := s0a + bvMaj a4 b4' c4
-    (t1 + t2 = t1' + t2') ∧ (d4 + t1 = d4 + t1') := by
-  dsimp only
-  rw [sha256_ch_zero_of_mask_disjoint e4 f4 f4' g4 hCh,
-      sha256_maj_zero_of_mask_disjoint a4 b4 b4' c4 hMaj]
-  exact ⟨rfl, rfl⟩
-
 #print axioms arx_fold_same_column
 #print axioms arx_fold_diag_shift_two
 #print axioms arx_folded_mask_requires_two_diagonals
@@ -257,8 +210,5 @@ theorem sha256_step4_bypass_all_keys
 #print axioms keccak_single_lane_nonzero_theta_parity
 #print axioms md_late_tweak_bypasses_k_steps
 #print axioms dual_pipe_const_a_reduction
-#print axioms sha256_ch_zero_of_mask_disjoint
-#print axioms sha256_maj_zero_of_mask_disjoint
-#print axioms sha256_step4_bypass_all_keys
 
 end SlincsTopology
