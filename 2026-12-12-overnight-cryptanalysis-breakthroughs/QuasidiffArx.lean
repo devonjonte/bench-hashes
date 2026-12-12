@@ -213,9 +213,77 @@ theorem qdBitMat_fixed_key_fourier (dx dz ux uz k c c_next dc_next : Bool) :
   cases dx <;> cases dz <;> cases ux <;> cases uz <;>
     cases k <;> cases c <;> cases c_next <;> cases dc_next <;> rfl
 
+/-! ## 4. Exact Wave-13/14/16 Algebraic Theorems: Complement Carry-Involution, Key-Switch & RC ∞× Separation -/
+
+/-- Exact 1-bit complement carry-involution: complementing both operands and incoming carry
+    complements the outgoing carry (`maj3 (!x) (!y) (!c) = !maj3 x y c`). -/
+theorem maj3_not (x y c : Bool) : maj3 (!x) (!y) (!c) = !(maj3 x y c) := by
+  cases x <;> cases y <;> cases c <;> rfl
+
+/-- Exact all-n bit-serial carry-difference invariance under simultaneous bitwise complement:
+    if `(k, d)` and `(k', d')` are bitwise complements (`!k, !d`) with complemented incoming carries
+    `(!c, !c')`, then the carry-difference `c_out ⊕ c'_out` after arbitrarily many bit positions
+    is IDENTICAL! (Mechanizes the exact `(a1, k4) ↔ (~a1, ~k4)` involution discovered in Wave-16
+    3-round 32B-folded ChaCha blind key recovery!) -/
+def carryOut : List (Bool × Bool) → Bool → Bool
+  | [], c => c
+  | (x, y) :: rest, c => carryOut rest (maj3 x y c)
+
+theorem carryOut_not : ∀ (bits : List (Bool × Bool)) (c : Bool),
+    carryOut (bits.map fun p => (!p.1, !p.2)) (!c) = !(carryOut bits c)
+  | [], c => rfl
+  | (x, y) :: rest, c => by
+      simp only [List.map_cons, carryOut, maj3_not]
+      exact carryOut_not rest (maj3 x y c)
+
+theorem carryDiff_complement_invariant (b1 b2 : List (Bool × Bool)) (c1 c2 : Bool) :
+    (carryOut (b1.map fun p => (!p.1, !p.2)) (!c1) ^^
+     carryOut (b2.map fun p => (!p.1, !p.2)) (!c2)) =
+    (carryOut b1 c1 ^^ carryOut b2 c2) := by
+  rw [carryOut_not, carryOut_not]
+  cases carryOut b1 c1 <;> cases carryOut b2 c2 <;> rfl
+
+/-- Exact `BitVec 32` complement-breaking lemma: subtracting a non-zero public constant `C`
+    (such as RFC 8439 ChaCha `"expand 32-byte k"` `CONST[c]`) breaks bitwise-complement symmetry
+    whenever `2 * C ≠ 0 (mod 2³²)` (since `~(a - C) = ~a + C = (~a - C) + 2C`). -/
+theorem const_breaks_complement (a C : BitVec 32) (h : C + C ≠ 0#32) :
+    ~~~(a - C) ≠ (~~~a) - C := by
+  intro heq
+  have h1 : ~~~(a - C) = (~~~a) + C := by
+    apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_not, BitVec.toNat_sub, BitVec.toNat_add]
+    have ha := a.isLt; have hC := C.isLt; omega
+  rw [h1] at heq
+  apply h
+  apply BitVec.eq_of_toNat_eq
+  have hto := congrArg BitVec.toNat heq
+  simp only [BitVec.toNat_add, BitVec.toNat_sub, BitVec.toNat_not, BitVec.toNat_ofNat] at hto ⊢
+  have ha := a.isLt; have hC := C.isLt; omega
+
+/-- Exact 2-trail round-constant ∞× separation theorem (mechanizing Wave-13 SHA3-256 vs.
+    TurboSHAKE128 & MiniSHAKE128): if two equal-magnitude trails (`c`) have opposite base signs
+    and differ on the round-constant bit (`m1 ≠ m2`), then `rc = false` yields exact `0` while
+    `rc = true` yields exact `±2c` (`|sum| = 2|c|`)! -/
+theorem twin_trail_rc_inf_separation (c : Int) (s1 s2 m1 m2 : Bool)
+    (hopp : sgn s1 + sgn s2 = 0) (hdiff : m1 ≠ m2) :
+    (sgn (s1 ^^ (m1 && false)) * c + sgn (s2 ^^ (m2 && false)) * c = 0) ∧
+    (sgn (s1 ^^ (m1 && true))  * c + sgn (s2 ^^ (m2 && true))  * c = 2 * sgn (s1 ^^ m1) * c) := by
+  cases s1 <;> cases s2 <;> cases m1 <;> cases m2 <;> simp [sgn] at hopp hdiff ⊢ <;> omega
+
+/-- Exact single-bit round-key quasidifferential switch lemma (mechanizing Wave-12/14
+    7r & 8r SPECK-32/64 blind QDKR): flipping bit `k` negates every trail active on bit `k`
+    (`u = true`) and preserves every trail inactive on bit `k` (`u = false`). -/
+theorem key_bit_switch_flip (u k : Bool) (w : Int) :
+    sgn (u && (!k)) * w = (if u then -(sgn (u && k) * w) else sgn (u && k) * w) := by
+  cases u <;> cases k <;> simp [sgn]
+
 #print axioms qdAutomaton_eq_exactNBitQD
 #print axioms qdBitMat_specializes_wallen
 #print axioms qdBitMat_specializes_lipmaa_moriai
 #print axioms qdBitMat_fixed_key_fourier
+#print axioms carryDiff_complement_invariant
+#print axioms const_breaks_complement
+#print axioms twin_trail_rc_inf_separation
+#print axioms key_bit_switch_flip
 
 end QuasidiffArx
