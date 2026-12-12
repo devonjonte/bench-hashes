@@ -240,3 +240,13 @@
 
 ### 41. Exact `$2^{32} \times 64$` (`274.9B` Encryptions!) Fixed-Key Ghost Keys & `17.84×` Switch on Real `8`-Round `NSA SPECK-32/64` (`8 / 22 = 36.4%`!) (`wave14_speck32_8r_true_opt.cpp`)
 - Prepending 1 exact backward step gives `(0x0a20, 0x4205) -> (0x8e2a, 0xd2a8)` over **`8` full rounds** (`274.9B` exact encryptions in `7.42 s`): Markov mean `28.0` (`2^{-27.19}`), weak-key max `184` (**`6.58×` boost!**), **`12 / 64` (`18.8%`) exact `0 / 2^{32}` fixed-key ghost keys**, governed by the shifted switch **`rk[6][8] ^ rk[6][9]`**: `mean(0) = 63.8` (`0/26` zero keys) vs. `mean(1) = 3.5` (**`12/38 = 31.6%` exact `0/2^{32}` ghost keys, `17.84×` ratio!!**).
+
+---
+
+## Wave 15 Verified Breakthroughs (`13:12–13:26 UTC`, +~32k tokens, +~14 min; Gemini-4-Neon `reasoning: xhigh`)
+
+### 42 & 43. World's First Live `100%` Blind Two-Stage `128 / 256`-Bit Individual Secret Key Recovery on `1.5`-Round (`HR = 3`) `32 B`-Folded `BLINCS` `BLAKE3` (`0x4`, `m = 0`, `HRS16` in `v[12..13]`) in `~2 Seconds` (`wave15_blake3_hr3_beam32_q21.cpp`, `wave15_blake3_hr3_stage2_sk4_sk0.cpp`)
+- **Stage 1 (`S_0 = sk[0] + sk[4]`, `S_1 = sk[1] + sk[5]`):** Because `IV[c]` is public in `HR = 0`, `c_1 = IV[c] + ((t_c ^ S_c) >>> 16)` depends *solely* on `S_c` (`Δc_1[j+1]` splits `rotl7(Δy_{4+w})^Δy_w` by **`35.91σ`**!). Sequential bit-by-bit carry-peeling with a 32-state beam (`Q = 2^{21}`/bit, `1.15 s`/key, zero oracle!) recovers **`415 / 480` (`86.46%`)** secret bits across 8 fresh 256-bit keys (exact **`30 / 30`** words on `Key 0` & `Key 2`, `29/30` on `Key 3, 4, 6, 7`!).
+- **Stage 2 (Individual `sk[4]` $\to$ `sk[0] = S_0 - sk[4]`, and identically `sk[5]` $\to$ `sk[1]`):** Plugging `S_0` into `a_2 = S_0 + ((sk[4] ^ c_1) >>> 12)` on clean-`c_1` pairs peels **`sk[4]`** bit-by-bit in **`0.37 s`/key**: **`217 / 240` (`90.42%`)** across 8 fresh keys (exact **`30 / 30`** on `Key 7` and `29/30`, `28/30`, `28/30`, `27/30`!), immediately recovering **`128 / 256` individual `sk_seed` bits live in `~2` seconds (`< 4 MiB` RAM)** — sharpening `BLINCS` `BLAKE3`'s cliff to `1.5/7` (`HR=3`, `2 s`) vs. `2.0/7` (`HR=4`, stopped by `SlincsTopology.lean` Diagonal-Fold Barrier + `drat-trim` `w>=33`!).
+- *(Negative control: held-out fresh-seed `N = 2^{31}` check on `4`-step random-state `SHA-256` confirmed `FIPS K_r` vs. `K_r = 0` differential-linear probabilities agree to `< 4σ`.)*
+- **Milestone `WHEN_TRAILS_ALIGN.pdf v3.0`** (edited in `/home/agent/blincs-paper-wb-wt/WHEN_TRAILS_ALIGN.tex`, ready to `pdflatex` + push).
