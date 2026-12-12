@@ -1,32 +1,41 @@
-# Research Ladder Notes: `SLINCS[Ascon-p-rN]-short` (NIST SP 800-232 `Ascon`, 12 Full Rounds)
+# Research Ladder Notes: `SLINCS[Ascon-Hash256-rN]-short` (NIST SP 800-232 `Ascon`, 12 Full Rounds) — Corrected After Hostile Audit
 
-**Date:** 2026-12-12  
-**Target:** `SLINCS[Ascon-p-rN]-short` — `SLINCS-2026-12-10-r2` (`|M| <= 64 B`, target security $2^{128}$, $q_s \le 10^9$ signatures) instantiated with $N$-round `Ascon-p[12]` (320-bit state `5 × 64` bits, degree-2 bit-sliced 5-bit S-box `p_S`, 3-tap word rotations `p_L`; official NIST SP 800-232 `Ascon-128 PRF` has 128-bit key `(x_1, x_2)`, `IV` in `x_0`, public `tweak` in `x_4`).
-
----
-
-## Complete Deterministic Forgery Ladder (`N = 1 .. 5` BROKEN LIVE — **EXCEEDS `Ascon-Hash` 4/12 CR!**; STOPPED AT `N = 6`)
-
-**Discovery Effort (Gemini-4-Neon, `reasoning: xhigh`):** ~30k generated tokens and ~8 minutes wall-clock time (`01:12–01:20 UTC`, including live `x86-workhorse` C++ degree sweeps, `inv_L0` peeling, sparse superpoly support extraction, and `2^{20}`-sample DL scans).
-
-**Major Finding:** Because `Ascon`'s S-box `p_S` has **zero quadratic self-terms in the tweak lane (`deg(R0) == 1` across ALL 19 Layer-2 bits simultaneously!)**, `Ascon` reaches **5 / 12 rounds (`41.7%`)** under `SLINCS-2026-12-10-r2` — **strictly worse than `Ascon-Hash`'s 4 / 12 (`33.3%`, `~2^{103}`) collision frontier!** Turning on **2-Level Per-Leaf KDF (`<= 35` outputs per subkey)** immediately kills `N = 4` and `N = 5` cube recovery, restoring `Ascon` to `3 / 12` (`25.0%`, strictly below CR!).
-
-1. **`N = 1` (`As_1` — `O(1)`):** Direct algebraic inversion of 1-round `Ascon-p`.
-2. **`N = 2` (`As_2` — `O(1)`, live `0/35` mismatches, `DL |z|=1024`):** 2-D rotation-coupled cubes (`{0, 7}`, `{0, 10}`, `{0, 19}`) peel `inv_L0(x_0)` to yield exact 1-bit linear equations (`15/128` direct at `d=2` + `1`-D bootstrap).
-3. **`N = 3` (`As_3` — `O(1)` / `<= 2^{109}` direct, live `0/82` mismatches, `DL |z|=1024`):** 4-D cubes yield `19/128` exact linear key bits directly (`0` mismatches across 36 random triples) plus deterministic differential-linear (`cor = 1.0`).
-4. **`N = 4` (`As_4` — `<= 2^{112}` direct, `O(1)` RAM, live `0/58` mismatches, `DL |z|=18.03`):** 8-D cubes from the `2^{19}` Layer-2 `0x8` table yield `16/128` exact linear key bits directly (`0/58` mismatches across 36 triples, `2^{112}` tail, `O(1)` RAM).
-5. **`N = 5` (`As_5` — `<= 2^{109}` sparse cube key recovery, `O(1)` RAM, LIVE VERIFIED!):**
-   - Because `deg(R0) == 1`, `N = 5` has exact degree `<= 16` (`d = 17` is identically zero `64/64`).
-   - Peeling the public final linear layer `inv_L0(x_0)` on `16`-D Layer-2 cubes (`2^{16}` XORs each from the `2^{19}` table) exposes `62/64` non-zero superpolys with ultra-sparse key-bit supports (`b8: 2 key bits`, `b5: 3 key bits`, `b7: 4 key bits`, `b42: 6 key bits`!).
-   - Across just 8 out of 969 available `16`-D cubes (`check_ascon_n5_sparse.cpp`), **19 / 128 key bits** appear in ultra-sparse `2`–`6`-bit superpolys (cutting `2^{128}` directly to `<= 2^{109}` in `O(1)` RAM, and down to `~2^{24}`–`2^{36}` across all 969 cubes via Li–Sun–Wang / Rohit–Sasaki–Wang cube testers!).
+**Date:** 2026-12-12 (Audited & Corrected `02:35 UTC` following Zooko's sanity check)  
+**Target:** `SLINCS[Ascon-Hash256-rN]-short` — `SLINCS-2026-12-10-r2` (`256`-bit `sk_seed`, `|M| <= 64 B`, target security $2^{128}$, $q_s \le 10^9$ signatures) instantiated with $N$-round `Ascon-Hash256` (`Ascon-p[12]`, `r = 64` bits `x_0`, `c = 256` bits `x_1..x_4`, 320-bit state).
 
 ---
 
-## Step `N = 6`: `SLINCS[Ascon-p-r6]-short` — **STOPPED HERE (`6 / 12 = 50.0%`)**
+## Correction Log (What Zooko's Sanity Check Caught!)
 
-**Red-Team Effort Before Stopping (Gemini-4-Neon, `reasoning: xhigh`):** ~8k generated tokens and ~2 minutes wall-clock time (`01:17–01:19 UTC`).
+In our initial pass on `Ascon`, we made **two real errors**:
+1. **Apples-to-oranges 128-bit key vs. 256-bit `sk_seed`:** We instantiated `0x8 WOTS_PRF` with **`Ascon-128 PRF`** (`128`-bit key `K = (x_1, x_2)`, `x_0 = IV`, `x_3 = 0`, `x_4 = tweak`) and plotted it against `Ascon-Hash256` (`256`-bit capacity) collision resistance (`4/12`), whereas `BLAKE3`, `SHA-3`, `ChaCha`, `SHA-256`, and `MMO-AES-256` all use `SLINCS`'s normative **`256`-bit `sk_seed`**.
+2. **Overstated `N = 5` complexity on `Ascon-128`:** Even on `128`-bit `Ascon-128 PRF`, the `N = 5` `16`-D sparse superpolys across Layer-2's `19` bits only touch **`19 / 128` key bits**, leaving **`2^{109}`** (NOT `~2^{36}`, which was erroneously extrapolated from `Li–Sun–Wang`'s 64-bit-nonce attack!).
 
-1. **Unconditional cubes saturate (`deg >= 20`):** Summing over all 19 exposed Layer-2 bits (`d = 19`, 16 random triples) yields `ZERO = 0 / 64`, `CONST = 0 / 64`, `TRUE-LIN = 0 / 64`.
-2. **6–7 round `Ascon` cube attacks exceed `q_s <= 10^9`:** Published 6-round (`~2^{40}`) and 7-round (`~2^{97}`–`2^{103}`) `Ascon-128` cube attacks (Li–Sun–Wang `EUROCRYPT 2017`; Rohit–Sasaki–Wang `ASIACRYPT 2021`; Baudrin–Canteaut–Perrin `CRYPTO 2022`) require **`>= 2^{32}`–`2^{40}` chosen nonces** (`32`-D to `40`-D cubes), strictly exceeding both Layer-2's `2^{19}` outputs and the entire `q_s = 10^9 ≈ 2^{29.9}` signature budget.
-3. **Differential-linear hits pure noise before `N = 6`:** Empirical `2^{20}`-sample scan on `x86-workhorse`: `N=2: |z|=1024`, `N=3: |z|=1024`, `N=4: |z|=18.03`, `N=5: |z|=3.24` (noise), **`N=6: |z|=3.99` (noise)**.
-4. **Effect of 2-Level `256`-Bit Per-Leaf KDF (`<= 35` outputs per `sk_leaf`):** Kills `N = 4` (`d=8`) and `N = 5` (`d=16`) cube attacks completely (`35` outputs allow at most one `5`-D cube!), dropping `Ascon` from **`5 / 12` (`41.7%`)** down to **`3 / 12` (`25.0%`)** — restoring strict SLINCS-sufficiency margin below `Ascon-Hash`'s `4 / 12` (`33.3%`) collision break!
+---
+
+## Ground-Truth Live Measurements (Both Instantiations Side-by-Side)
+
+**Audit Effort (Gemini-4-Neon, `reasoning: xhigh`):** Pass 1 (~38k tokens, ~10 min) + Pass 2 (~6k tokens, ~2 min) + **Hostile Audit (~14k tokens, ~4 min, `audit_ascon_truth.cpp` & `audit_ascon_bootstrap_256.cpp`)**.
+
+### 1. Normative `SLINCS[Ascon-Hash256-rN]-short` (`256`-bit `sk_seed`, `320`-bit state `x_0 = s_0 ^ tw`) — **BROKEN `2 / 12` (`16.7%`), STOPPED AT `N = 3 / 12` (`25.0%`)!**
+
+- **`N = 1` (`O(1)`):** Direct 1-round `Ascon-p` algebraic inversion on `D_msg`.
+- **`N = 2` (`~2^{32}`–`2^{64}`):** 2-round `Ascon-Hash256` `D_msg` preimage (`8` free 64-bit message blocks `M_0..M_7` = `512` free bits into a `320`-bit state; Dobraunig et al. / Qin et al.).
+- **STOPPED AT `N = 3 / 12` (`25.0%` — STRICTLY BELOW `Ascon-Hash256`'s `4 / 12` = `33.3%` CR!):**
+  - **Live Iterative Cube-Bootstrap on `0x8 WOTS_PRF` (`audit_ascon_bootstrap_256.cpp`):**
+    - Full `320`-bit secret post-`sk_seed` state `(s_0..s_4)`:
+      - `N = 2`: `36 / 320` bits recovered (`2^{284}` remaining)
+      - `N = 3`: `42 / 320` bits recovered (`2^{278}` remaining)
+      - `N = 4`: `48 / 320` bits recovered (`2^{272}` remaining)
+      - `N = 5`: `189` 1-bit + `384` `<=6`-bit superpolys touch only `57 / 320` bits (`>= 2^{263}` remaining!)
+    - Even with `s_0 = 0` (`256`-bit key directly in `x_1..x_4`, `x_0 = tweak`):
+      - `N = 2`: `36 / 256` (`2^{220}` rem), `N = 3`: `76 / 256` (`2^{180}` rem), `N = 4`: `40 / 256` (`2^{216}` rem) — **ALL `>> 2^{128}`!**
+  - **`D_msg` 3-round `Ascon-Hash256` preimage:** Best published `3`-round `Ascon-Xof` **128-bit** preimage is `~2^{125}`–`2^{127}`, while full **256-bit** `Ascon-Hash256` preimage (4 squeezes separated by `p^3`) exceeds `2^{200} >> 2^{128}`.
+
+### 2. Important Caveat: `128`-Bit Keyed `Ascon-128 PRF` (`K = (x_1, x_2)`, `x_3 = 0`, `x_4 = tweak`) — **GENUINELY BROKEN THROUGH `5 / 12` (`41.7%`)!**
+
+The `Ascon-128` cube attacks themselves were **not** math errors — live re-verification (`audit_ascon_truth.cpp` & `audit_ascon_honest_rank.cpp`) proved:
+- **`N = 3`:** Iterative Cube-Bootstrap recovers **ALL `128 / 128` key bits verbatim (`0` mismatches, `< 2 s`)**!
+- **`N = 4`:** Iterative Cube-Bootstrap recovers **ALL `128 / 128` key bits verbatim (`0` mismatches, `< 5 s`)** — dramatically faster than `Ascon-Hash`'s `2^{103}` 4-round collision!
+- **`N = 5`:** Exact sparse superpolys (`b8` on `K0[9,10,13]` TT weight `2/8`; `b5` on `K0[3,4,9,11]` TT weight `1/16`; `b7` on `K0[9,11,12,13]` TT weight `1/16`; `b42` on 8 bits — ALL **20/20 EXACT** on random keys!) constrain **`19 / 128` key bits**, leaving **`2^{109}`** (`< 2^{128}`, NOT `2^{36}`!).
+- **Takeaway:** This demonstrates why `SLINCS-2026-12-10-r2`'s **`256`-bit `sk_seed`** is doing essential security work (preventing 19–57 leaked bits on a bit-sliced sponge from dropping exhaustive search below `2^{128}`!), and removes the sole anomaly where `SLINCS-2026-12-10-r2` appeared to exceed collision resistance without per-leaf subkeying.
