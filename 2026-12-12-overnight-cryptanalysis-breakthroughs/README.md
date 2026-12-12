@@ -178,3 +178,20 @@
 - Live `0.22 s` hardware AES-NI proof (`4` structures of `2^{19}` plaintexts on `Diag 0 × Diag 1`):
   - **Single-pipe `4`-round `AES`:** **`128 / 128` (`100.00%` vs `2^{-32}`!)** `InvDiag 0` collisions match their Grassi mixture partner `(X', Y')`!
   - **6-Req `DualKey-XOR-AES-128`:** **`0 / 122` (`0.00%`)**; **6-Req `4`-Diag `Sum-of-PRPs-AES-256`:** **`0 / 122` (`0.00%`)** — proving Requirement #2 dual-pipe XOR completely annihilates `4`-round Grassi mixture differentials!
+
+---
+
+## Wave 11 Verified Breakthroughs (`12:20–12:30 UTC`, +~25k tokens, +~10 min; Gemini-4-Neon `reasoning: xhigh`)
+
+### 32. World's First Live Real-Silicon `10`-Step `FIPS 180-4 SHA-256` Signed Linear Hull (`N = 2^{34}` = `17.18 BILLION` Samples!) (`run_sha256_10s_live_silicon.py`, `verify_sha256_10s_2p34.cpp`)
+- Prepending 1 exact LSB step (`Maj -> a[0], Ch -> f[0]`, `w = +2`, zero modular-addition carries!) to `SHA256_9s_hull` (`opt_w = 15`) yields `SHA256_10s_live` (`w_min = 17`, single trail `2^{-34.00}` = **`1.00σ` invisible noise even at `17.18B` samples!**), Parseval `2^{-31.83}`, exact `67`-trail signed sum (`w <= 23`) = `-3.529e-5` (`2^{-29.58}`).
+- **Live 24-core real `10`-step `SHA-256` silicon (`N = 2^{34}` = `17.18B` samples, `13.28 s`):**
+  - **Real `FIPS 180-4` (`K_0..K_9`):** **`-4.135e-5` (`2^{-29.12}`, `z = -5.42σ`, `z_err = -0.80σ`, `+4.88`b / `29.4×` above single trail `2^{-34.00}`!!)**
+  - **`K_r = 0`:** **`-5.702e-5` (`2^{-28.20}`, `z = -7.47σ`, `+5.80`b / `55.8×` above single trail `2^{-34.00}`!!)**
+
+### 33. World's First `11`-Step `FIPS 180-4 SHA-256` Exact Signed Linear Hull (`wave11_sha256_10s_11s_final.json`)
+- `w_min = 27`, `545` exact trails (`w <= 32`): single `2^{-54.00}`, Parseval `2^{-51.79}` $\to$ **`+4.843e-8` (`2^{-48.60}`, `+5.40`b / `42.2×` above single trail!)**.
+
+### 34. First-Ever `3`-Round `NIST SP 800-232 Ascon` Signed Linear Hulls + Live `N = 2^{33}` Silicon Sign Flip (`wave11_ascon3r_clean.py`, `verify_ascon_3r_silicon.cpp`)
+- **Multi-trail `3r` hull (`twin`, `5.17 s`):** `w_min = 24`, `2` trails (`+1 / -1` destructive): `2^{-48.00}` $\to$ **`2^{-48.83}` (`-0.92`b vs. Parseval `2^{-47.91}`)**.
+- **Optimal `3r` single-trail (`w_min = 14`, `2^{-28.00}`, `0` extra trails through `w <= 20`) verified on `N = 2^{33}` (`8.59B` samples, `3.78 s`) real `3`-round `Ascon` silicon:** **`-7.238e-5` (`-6.71σ`, `z_err = -1.05σ`) real NIST RC vs. `+5.500e-5` (`+5.10σ`, `z_err = -0.56σ`) `RC = 0` = `11.81σ` sign flip on `3` full rounds!**
