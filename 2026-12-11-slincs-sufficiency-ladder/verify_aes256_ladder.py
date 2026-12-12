@@ -121,22 +121,53 @@ def main():
                 cands.append(g)
         assert len(cands) == 1
         rec_k4.append(cands[0])
-    # Phase B: peel R4 (no MC) -> exact x_3 state, apply InvMixColumns (linear!), recover InvMC(K_3) via 3-round Square!
-    # Wait: x_3 = MC(SR(SB(x_2))) ^ K_3 => InvMC(x_3) = SR(SB(x_2)) ^ InvMC(K_3) => InvSB(InvSR(InvMC(x_3) ^ InvMC(K_3))) = x_2 (balanced!)
-    dsets_r3 = [[inv_mix_cols(inv_shift_rows([INV_SBOX[c[i] ^ rec_k4[i]] for i in range(16)])) for c in cts] for cts in dsets]
-    rec_imck3 = []
-    for pos in range(16):
-        cands = []
-        for g in range(256):
-            ok = True
-            for cts in dsets_r3:
-                acc = 0
-                for c in cts: acc ^= INV_SBOX[c[pos] ^ g]
-                if acc != 0: ok = False; break
-            if ok: cands.append(g)
-        assert len(cands) == 1
-        rec_imck3.append(cands[0])
-    rec_k3 = mix_cols(rec_imck3)
+    # Phase B: peel R4 (no MC) -> exact s_3 = MC(SR(SB(s_2))) ^ K_3, apply InvMC -> y = SR(SB(s_2)) ^ InvMC(K_3).
+    # For any pair differing ONLY in byte 0 of msg, Δs_1 is in col 0 -> after SR, col c of s_2 has ONLY row (-c mod 4)
+    # active before MC! Thus col c of Δs_2 lies in the 1-byte MDS subspace MC(e_{r_c} * d):
+    #   r_0 = 0: (2d, d, d, 3d),  r_1 = 3: (d, d, 3d, 2d),  r_2 = 2: (d, 3d, 2d, d),  r_3 = 1: (3d, 2d, d, d).
+    # Note InvSR(y) aligns byte (4c+r) of SR(SB(s_2)) back to s_2[4c+r]; so guessing 1 byte of InvSR(InvMC(K_3))
+    # per column (256 guesses) uniquely determines the other 3 bytes via 3 plaintext pairs (~3,000 ops, < 5 ms)!
+    s3_list = [inv_shift_rows([INV_SBOX[c[i] ^ rec_k4[i]] for i in range(16)]) for c in dsets[0][:8]]
+    y_list  = [inv_shift_rows(inv_mix_cols(s3)) for s3 in s3_list] # y = SB(s_2) ^ InvSR(InvMC(K_3))!
+    # MDS ratios for active input row r_c in column c (col 0 -> r=0, col 1 -> r=3, col 2 -> r=2, col 3 -> r=1):
+    # Entry with multiplier 1 is at row (r_c + 1) % 4; multipliers for rows 0..3 are cyclic shifts of (2, 1, 1, 3):
+    mds_mult = {0: (2,1,1,3), 1: (1,1,3,2), 2: (1,3,2,1), 3: (3,2,1,1)} # indexed by column c!
+    # Precompute DDT inverse map: for each (a^b, delta) -> list of x with InvSB(x) ^ InvSB(x ^ (a^b)) == delta
+    ddt = {}
+    for x in range(256):
+        ix = INV_SBOX[x]
+        for dx in range(1, 256):
+            ddt.setdefault((dx, ix ^ INV_SBOX[x ^ dx]), []).append(x)
+    rec_k3_perm = [0] * 16
+    for c in range(4):
+        mults = mds_mult[c]
+        r_unit = mults.index(1) # row with multiplier 1 -> its Δs_2 IS d directly!
+        p_unit = 4 * c + r_unit
+        found = []
+        for g_u in range(256):
+            # Pair (0, 1) determines d_01; then each other row r in col c must satisfy Δs_2[r] == gmul(mults[r], d) across all 7 pairs!
+            d01 = INV_SBOX[y_list[0][p_unit] ^ g_u] ^ INV_SBOX[y_list[1][p_unit] ^ g_u]
+            if d01 == 0: continue
+            col_ok = True
+            col_g = {r_unit: g_u}
+            for r in range(4):
+                if r == r_unit: continue
+                p = 4 * c + r
+                dx01 = y_list[0][p] ^ y_list[1][p]
+                cands_r = [x ^ y_list[0][p] for x in ddt.get((dx01, gmul(mults[r], d01)), [])]
+                cands_r = [g for g in cands_r if all(
+                    (INV_SBOX[y_list[0][p] ^ g] ^ INV_SBOX[y_list[k][p] ^ g]) ==
+                    gmul(mults[r], INV_SBOX[y_list[0][p_unit] ^ g_u] ^ INV_SBOX[y_list[k][p_unit] ^ g_u])
+                    for k in range(2, 8)
+                )]
+                if len(cands_r) != 1:
+                    col_ok = False; break
+                col_g[r] = cands_r[0]
+            if col_ok:
+                found.append(col_g)
+        assert len(found) == 1, f"col {c}: found {len(found)}"
+        for r in range(4): rec_k3_perm[4 * c + r] = found[0][r]
+    rec_k3 = mix_cols(shift_rows(rec_k3_perm))
     rec_sk = inv_key_expand_256(rec_k3, rec_k4, 4)
     dt = (time.perf_counter() - t0) * 1000
     assert rec_sk == secret_sk
