@@ -25,7 +25,7 @@
 
 \title{\textbf{When Trails Align:\\Exact Signed Linear Hulls, Quasidifferential Interference,\\and Coupled-Carry Ghosts across ARX, SPN, and Sponge Primitives}}
 \author{Devon Jonte (Shielded Labs)}
-\date{12 December 2026 \textperiodcentered{} \texttt{v2.0}}
+\date{12 December 2026 \textperiodcentered{} \texttt{v2.2}}
 
 \begin{document}
 \maketitle
@@ -229,6 +229,9 @@ Hull Case Study & $w_{\min}$ & $w_{\max}$ & Trails & $(+/-)$ & Single & Parseval
 \texttt{ChaCha\_HR4\_ep1} & 26 & 32 & 107 & $107/0$ & $2^{-52.00}$ & $2^{-51.36}$ & $2^{-47.07}$ ($+4.93$\,b) & $2^{-47.07}$ & partial ($w{\ge}34$ unenumerated) \\
 \texttt{ChaCha\_HR4\_ep2} & 26 & 32 & 106 & $0/106$ & $2^{-52.00}$ & $2^{-51.36}$ & $2^{-47.08}$ ($+4.92$\,b) & $2^{-47.08}$ & partial ($w{\ge}34$ unenumerated) \\
 \texttt{ChaCha\_HR4\_ep3} & 24 & 30 & 20 & $0/20$ & $2^{-48.00}$ & $2^{-47.72}$ & $2^{-45.62}$ ($+2.38$\,b) & $2^{-45.62}$ & partial ($w{\ge}32$ unenumerated) \\
+\midrule
+\texttt{BLAKE3\_HR5} (2.5r) & 54 & 60 & \textbf{890} & \textbf{$445/445$} & $2^{-108.00}$ & $2^{-105.88}$ & \textbf{$0$} & $2^{-98.22}$ & partial ($w{\le}60$ exact; $+445/{-}445$ cancel) \\
+\texttt{ChaCha\_HR5} (5.0r) & 64 & 70 & \textbf{221} & \textbf{$218/3$} & \textbf{$2^{-128.00}$} & $2^{-126.86}$ & \textbf{$2^{-120.88}$ ($+7.12$\,b)} & $2^{-120.86}$ & \textbf{crosses $2^{-128}$ boundary} ($w{\le}70$) \\
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -246,6 +249,11 @@ Crucially, we establish \emph{both} premises of Theorem~\ref{thm:involution} on 
   \item On \texttt{ep1}, \texttt{drat-trim} proves \textbf{UNSAT through $w{\le}56$} ($3.88$\,s, Table~\ref{tab:certs}, wiping out 31 shells through $2^{-112}$), while Kissat finds an involution-breaking trail at $w{\le}60$ ($2.24$\,s).
 \end{itemize}
 Thus \texttt{ep0} and \texttt{ep1} are \emph{not} proven all-weights zero: they are massively suppressed ($>50$\,b below Parseval at the single-trail level) while harboring non-involutive trails above weight 52/56. Conversely, on \texttt{ep2}/\texttt{ep3} and all four \textsc{ChaCha} endpoints, all trails through $w{\le}32$ share identical sign (reaching $+6.29$\,b / $+4.93$\,b over single-trail in the enumerated shells); because shells $w{\ge}34$ remain unenumerated and $\cor^2 \ll 2^{-28}$ lies below direct sampling, those constructive values are explicitly partial-shell sums whose full-hull magnitude could decrease if opposite-sign trails enter at $w{\ge}34$.
+
+\paragraph{Pushing past 2 rounds: $\HR{=}5$ (2.5-round BLAKE3 and 5-round ChaCha).}
+Anchoring a single active word at middle half-round $\HR{=}2$ for endpoint discovery and then running 100\% \emph{unconstrained} projected AllSAT on the full 5-half-round CNF yields the first exact low-shell signed hulls at $\HR{=}5$ (Table~\ref{tab:arx}, \texttt{run\_hr5\_deep\_b3\_chacha.py}):
+on 2.5-round \textsc{BLAKE3} ($w_{\min}{=}54$), every shell through $w{\le}60$ splits symmetrically into $+445/{-}445$ ($890$ trails, exact signed sum $0$ vs.\ Parseval $2^{-105.88}$ and unsigned $2^{-98.22}$);
+on 5-round \textsc{ChaCha}, an optimal single trail right on the 128-bit security boundary ($w_{\min}{=}64$, $\cor^2{=}2^{-128.00}$) is joined by 220 additional trails through $w{\le}70$ with $98.6\%$ positive alignment ($+218/{-}3$), pushing the partial signed hull by \textbf{$+7.12$\,b ($139.1\times$ over single-trail, $+5.98$\,b / $63.1\times$ over Parseval $2^{-126.86}$)} straight across the $2^{-128}$ boundary to \textbf{$2^{-120.88}$} (subject to the same partial-shell caveat for $w{\ge}71$).
 
 \section{Round Constants vs.\ Round Keys: SHA-256 and SPECK-64/128}
 \label{sec:sha2_speck}
@@ -319,6 +327,9 @@ AES Exact Hull & Nonzero Trails & Single & Parseval & Weak-Key Peak & Gain vs.\ 
 \end{table}
 
 Table~\ref{tab:aes} summarizes both exact SPN results. On 2-round \textsc{AES}, exhaustive $2^{32}/2^{32}$ evaluation ($0.16$\,s) confirms $-300{,}544/2^{32}$ ($+3.93$\,b / $15.2\times$ over single-trail) on $k_1{=}0\text{x99}$ versus \textbf{exact integer $0/2^{32}$} across all 183 nonzero trails on $k_1{=}0\text{xed}$. On full 128-bit 3-round \textsc{AES}, evaluating all $65{,}536$ effective key pairs $(k_1,k_2)$ via exact integer 2D Walsh--Hadamard transform reveals $+8.65$\,b ($402.0\times$ above single-trail, $+4.13$\,b / $17.6\times$ above Parseval) on $50{,}394$ exact trails, and \textbf{12 of 225 scanned 3-round hulls exhibit exact integer $0/2^{128}$ zero-correlation keys} (e.g.\ $40{,}547$ nonzero trails cancelling identically to $0/2^{63}$ at $(0\text{xc3},0\text{x76})$). To rule out any LAT or trail-formula error, \texttt{verify\_aes\_3r\_exact\_nontrail.cpp} evaluates the exact 3-round \textsc{AES} cipher directly via two independent $2^{32}$ brute-force sums over $\mathrm{Diag}_0$ and $\mathrm{Col}_0$ (zero LATs), reproducing $-1{,}377{,}819{,}426{,}816/2^{63}$, $+450{,}765{,}389{,}824/2^{63}$, and $0/2^{63}$ to the last integer digit.
+
+\paragraph{Exact full-$2^{128}$ differential dual: fixed-key quasidifferential ghost keys on 3-round AES.}
+By the exact same $\mathrm{Col}_0 \cap \mathrm{Diag}_0 = \{(0,0)\}$ intersection of Proposition~\ref{prop:aes3r}, every valid 3-round \textsc{AES} differential pair from $\Delta_{\mathrm{in}}$ on $\mathrm{Diag}_0$ to $\Delta_{\mathrm{out}}$ on $\mathrm{Col}_0$ passes through a single active S-box $(\delta_1 \to \delta_2)$ at $(0,0)$ in Round~2, allowing exact integer computation of the right-pair count $N_{\mathrm{exact}}(k_1, k_2)$ over all $2^{128}$ plaintexts and all $65{,}536$ effective key pairs $(k_1, k_2)$ (\texttt{aes\_3r\_exact\_2p128\_quasidiff.cpp}, verified to satisfy $\sum_{k_1,k_2} N_{\mathrm{exact}}(k_1,k_2) \equiv N_{\mathrm{Markov}}$ identically on $255/255$ optimal 9-S-box hulls). Remarkably, \textbf{$97/255$ ($38.0\%$) of optimal 3-round \textsc{AES} differentials possess exact $0/2^{128}$ fixed-key impossible-differential ghost keys} despite hundreds of nonzero Markov trails: on $\Delta_{\mathrm{in}}{=}(50,\mathrm{cc},\mathrm{ae},\mathrm{ac}) \to \Delta_{\mathrm{out}}{=}(\mathrm{cd},\mathrm{ac},\mathrm{ac},9\mathrm{b})$ (\textbf{750} exact nonzero Markov trails, key-averaged Markov probability $2^{-51.86}$, single trail $2^{-54.00}$), \textbf{$1{,}430/65{,}536$ ($2.18\%$) of all \textsc{AES} keys} admit \emph{exact integer $0/2^{128}$ right pairs} (e.g.\ $(0\text{x00},0\text{x0a})$), whereas WeakKey $(0\text{xaf},0\text{xa2})$ amplifies to exact $96/2^{56}$ ($2^{-49.42}$, \textbf{$5.44\times$ above Markov and $24.00\times$ above single-trail}). Every observed right pair immediately eliminates $1{,}430$ candidate $(k_1,k_2)$ pairs with certainty.
 
 \subsection{Keyed Control: SPECK-64/128 across 128 Independent Keys}
 As a controlled sanity check confirming that independent round-key XOR restores Parseval RMS on average while preserving large per-key coherent tails, we enumerated exact low-shell linear hulls for 3--6 rounds of \textsc{SPECK-64/128} and tested 128 independent random round-key tuples ($K_0{=}0$ plus 127 random keys, $N{=}2^{24}$/key, $\sigma{=}2.44{\times}10^{-4}$, Table~\ref{tab:speck}). Here \textbf{Pearson $r$} is computed directly on the 128 pairs of \emph{signed} correlations $(\cor_{K,\mathrm{pred}}, \cor_{K,\mathrm{real}})$, and \textbf{Mean Pred} / \textbf{Mean Real} report $\log_2(\mathbb{E}_K[\cor_K^2])$ to match Parseval $\sum_\Omega \cor(\Omega)^2$.
@@ -431,7 +442,7 @@ Our seven-primitive study across ARX, SPN, and sponge designs establishes four a
 \end{enumerate}
 
 \paragraph{Limitations and open directions.}
-Explicit trail enumeration via projected AllSAT scales poorly once individual shells exceed $10^5$ trails (e.g., $\HR{\ge}5$ in \textsc{BLAKE3}/\textsc{ChaCha} or unconstrained 3-round \textsc{Keccak}-$f[1600]$), leaving higher-weight shells ($w{\ge}34$) unenumerated for our constructive $\HR{=}4$ \textsc{BLAKE3}/\textsc{ChaCha} case studies. Integrating sign parity directly into projected weighted model counters (\#SAT)---and using Theorem~\ref{thm:involution} to quotient out involutive zero-sum subspaces before counting---is a promising direction for pushing exact signed-hull analysis to 2.5--3.0 rounds of \textsc{BLAKE3}/\textsc{ChaCha} and larger \textsc{Keccak} widths. None of our reduced-round findings threaten full-round \textsc{BLAKE3} (7 rounds, used in $\BLINCS$~\cite{BLINCSWB}), \textsc{ChaCha20} (20 rounds), \textsc{SHA-256} (64 steps), or \textsc{SHA-3} (24 rounds).
+Explicit trail enumeration via projected AllSAT scales poorly once individual shells exceed $10^5$ trails (e.g., $\HR{\ge}6$ in \textsc{BLAKE3}/\textsc{ChaCha} or unconstrained 3-round \textsc{Keccak}-$f[1600]$), leaving higher-weight shells unenumerated for our $\HR{=}4$--$5$ \textsc{BLAKE3}/\textsc{ChaCha} case studies. Integrating sign parity directly into projected weighted model counters (\#SAT)---and using Theorem~\ref{thm:involution} to quotient out involutive zero-sum subspaces before counting---is a promising direction for pushing exact signed-hull analysis to 3.0+ rounds of \textsc{BLAKE3}/\textsc{ChaCha} and larger \textsc{Keccak} widths. None of our reduced-round findings threaten full-round \textsc{BLAKE3} (7 rounds, used in $\BLINCS$~\cite{BLINCSWB}), \textsc{ChaCha20} (20 rounds), \textsc{SHA-256} (64 steps), or \textsc{SHA-3} (24 rounds).
 
 \appendix
 \section{Lean~4.34.1 Theorem Inventory and Dual-Hashed Archive}
