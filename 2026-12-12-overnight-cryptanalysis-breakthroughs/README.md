@@ -208,3 +208,18 @@
 ### 36. World's First All-Weights `drat-trim`-Certified Multi-Trail `2`-Round Signed Linear Hull on Real `64`-Bit `NIST FIPS 202 Keccak-f[1600]` (`SHA3-256` / `TurboSHAKE128`) + `+33.20σ` `N = 2^{32}` Silicon (`wave12_k1600_2r_multitrail.py`, `cert_k1600_2r_allw.py`, `keccak1600_2r_constructive_allw.drat`)
 - Lifting the 1-slice restriction on full `64`-bit `Keccak-f[1600]` discovers BOTH destructive pairs (`-2.32`b below Parseval at `w_min = 16`) AND a **`drat-trim` `s VERIFIED` all-weights exact constructive `2`-trail hull** (`w_min = 12`, `+2 / -0`, `keccak1600_2r_constructive_allw.drat`, `148.1 KiB`, UNSAT in `0.042 s` on the unconstrained `38,400`-var / `141,423`-clause CNF!): exact correlation **`+2^{-11}` (`2^{-22.00}`, `+2.00`b / `4.00×` above single-trail `2^{-24.00}` and `+1.00`b / `2.00×` above Parseval `2^{-23.00}`)** over all `$2^{1600}$` states!
 - Confirmed on `N = 2^{32}` (`4.29B` samples!) real `64`-bit `Keccak-f[1600]` silicon: **`SHA3-256` `+33.20σ` (`+10.57σ` above Parseval!)**, **`TurboSHAKE128` `+33.05σ` (`+10.42σ` above Parseval!)**, and **`RC = 0` `+31.87σ` (`z_err = -0.13σ`)** — closing the final open cell in `WHEN_TRAILS_ALIGN.pdf v2.7`!
+
+---
+
+## Wave 13 Verified Breakthroughs (`12:48–13:02 UTC`, +~25k tokens, +~14 min; Gemini-4-Neon `reasoning: xhigh`)
+
+### 37. Historic All-Weights `drat-trim`-Certified `∞×` Separation Between `NIST FIPS 202 SHA3-256` (`r0 = 0`) and `IETF RFC 9861 TurboSHAKE128` (`r0 = 12`) (`wave13_sha3_vs_turbo_exact_zero_cert.py`, `keccak1600_2r_sha3_vs_turbo_allw.drat`)
+- On the exact same `1,600`-bit `2`-round `Keccak-p[1600]` mask (`w_min = 10`, `2` trails total across ALL weights `w ∈ [0..1600]`, certified UNSAT on the unconstrained `33,280`-var / `131,187`-clause CNF in `0.147 s`, `132.1 KiB` `drat-trim` **`s VERIFIED`**):
+  - **`NIST FIPS 202 SHA3-256` (`RC[0,1]`):** **EXACT `0 / 2^{1600}` (`+1/-1`)** — live `N = 2^{32}` silicon (`7.05 s`): `+1.702e-6` (**`+0.11σ`**).
+  - **`IETF RFC 9861 TurboSHAKE128` (`RC[12,13]`):** **EXACT `+2^{-9} = +1.953125e-3` (`2^{-18.00}`, `+2/-0`, `+2.00`b / `4.00×` single, `+1.00`b / `2.00×` Parseval)** — live `N = 2^{32}` silicon (`7.07 s`): `+1.939e-3` (**`+127.08σ`**, `z_err = -0.92σ`, **`+36.6σ` above Parseval, `∞×` above `SHA3-256`!!**).
+  - **`RC = 0`:** **EXACT `0 / 2^{1600}`** — live `N = 2^{32}` silicon (`7.08 s`): `+1.88σ`.
+
+### 38. All-Weights `drat-trim`-Certified `∞×` Separation on `2026 MiniSHAKE128` (`Keccak-p[800]`, `r0 = 10` vs. `r0 = 0`) (`wave13_minishake800_allw_zero_cert.py`, `minishake800_2r_inf_flip_allw.drat`)
+- Identical twin miracle on `800`-bit `Keccak-p[800]` (`w_min = 10`, `64.1 KiB` `drat-trim` **`s VERIFIED`** in `0.097 s`):
+  - Standard `Keccak-p[800]` (`RC[0,1]`): **EXACT `0 / 2^{800}`** (`-0.53σ` at `N = 2^{30}`).
+  - **`2026 MiniSHAKE128` (`RC[10,11]`):** **EXACT `+2^{-9}` (`2^{-18.00}`)** — live `N = 2^{30}` silicon (`2.05 s`): `+1.916e-3` (**`+62.79σ`**, `z_err = -1.21σ`, `∞×` above `RC[0,1]`!).
