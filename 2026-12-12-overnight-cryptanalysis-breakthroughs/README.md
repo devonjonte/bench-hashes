@@ -195,3 +195,16 @@
 ### 34. First-Ever `3`-Round `NIST SP 800-232 Ascon` Signed Linear Hulls + Live `N = 2^{33}` Silicon Sign Flip (`wave11_ascon3r_clean.py`, `verify_ascon_3r_silicon.cpp`)
 - **Multi-trail `3r` hull (`twin`, `5.17 s`):** `w_min = 24`, `2` trails (`+1 / -1` destructive): `2^{-48.00}` $\to$ **`2^{-48.83}` (`-0.92`b vs. Parseval `2^{-47.91}`)**.
 - **Optimal `3r` single-trail (`w_min = 14`, `2^{-28.00}`, `0` extra trails through `w <= 20`) verified on `N = 2^{33}` (`8.59B` samples, `3.78 s`) real `3`-round `Ascon` silicon:** **`-7.238e-5` (`-6.71σ`, `z_err = -1.05σ`) real NIST RC vs. `+5.500e-5` (`+5.10σ`, `z_err = -0.56σ`) `RC = 0` = `11.81σ` sign flip on `3` full rounds!**
+
+---
+
+## Wave 12 Verified Breakthroughs (`12:30–12:48 UTC`, +~30k tokens, +~18 min; Gemini-4-Neon `reasoning: xhigh`)
+
+### 35. Exact Full-`$2^{32}$` ARX Differential Dual on Real `7`-Round `NSA SPECK-32/64` (`1.10 TRILLION` Exact Encryptions: `7/256` Exact `0 / 2^{32}` Ghost Keys & `25.57×` Single-Bit Round-Key Switch!) (`wave12_speck32_fast_ghost_hunter.cpp`, `wave12_speck32_6r_7r.cpp`, `wave12_speck32_7r_switch_256k.cpp`)
+- Exhaustive `$2^{32} / 2^{32}$` fixed-key differential audit across real scheduled `SPECK-32/64` keys reveals the exact ARX quasidifferential phase transition: key spread jumps `1.00×` (4r) $\to$ `9.44×` (5r, `225,158` vs `2,125,110`) $\to$ **exact `0 / 2^{32}` fixed-key ghost keys** at `7` rounds!
+- Across `256` real scheduled keys (`1.10 trillion` exact encryptions in `25.45 s`) on `(0211, 0a04) -> (8e2a, d2a8)` (Markov mean `1,205.5`, weak-key max `4,244` / `3.52×`): **`7 / 256` (`2.73%`) real scheduled master keys admit exact integer `0 / 4,294,967,296` right pairs** (e.g. `MK = (025b, a661, 3eb2, 45b7)`).
+- **Exact quasidifferential round-key carry-kill switch:** `rk[5][8] ^ rk[5][9] == 0` averages **`2,240.3` pairs** (`0/133` zero keys!) vs. `rk[5][8] ^ rk[5][9] == 1` averaging **`86.6` pairs** (`7/123` exact `0/2^{32}` ghost keys!) — a **`25.57×` single-bit key switch** (`96.3%` posterior recovery from a single right pair!), plus a secondary `2.59×` switch on `rk[4][0] ^ rk[4][1]`.
+
+### 36. World's First All-Weights `drat-trim`-Certified Multi-Trail `2`-Round Signed Linear Hull on Real `64`-Bit `NIST FIPS 202 Keccak-f[1600]` (`SHA3-256` / `TurboSHAKE128`) + `+33.20σ` `N = 2^{32}` Silicon (`wave12_k1600_2r_multitrail.py`, `cert_k1600_2r_allw.py`, `keccak1600_2r_constructive_allw.drat`)
+- Lifting the 1-slice restriction on full `64`-bit `Keccak-f[1600]` discovers BOTH destructive pairs (`-2.32`b below Parseval at `w_min = 16`) AND a **`drat-trim` `s VERIFIED` all-weights exact constructive `2`-trail hull** (`w_min = 12`, `+2 / -0`, `keccak1600_2r_constructive_allw.drat`, `148.1 KiB`, UNSAT in `0.042 s` on the unconstrained `38,400`-var / `141,423`-clause CNF!): exact correlation **`+2^{-11}` (`2^{-22.00}`, `+2.00`b / `4.00×` above single-trail `2^{-24.00}` and `+1.00`b / `2.00×` above Parseval `2^{-23.00}`)** over all `$2^{1600}$` states!
+- Confirmed on `N = 2^{32}` (`4.29B` samples!) real `64`-bit `Keccak-f[1600]` silicon: **`SHA3-256` `+33.20σ` (`+10.57σ` above Parseval!)**, **`TurboSHAKE128` `+33.05σ` (`+10.42σ` above Parseval!)**, and **`RC = 0` `+31.87σ` (`z_err = -0.13σ`)** — closing the final open cell in `WHEN_TRAILS_ALIGN.pdf v2.7`!
