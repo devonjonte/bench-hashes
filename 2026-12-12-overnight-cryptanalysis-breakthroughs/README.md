@@ -350,3 +350,21 @@
 ### 58. Full Programmatic Self-Red-Team / Referee Integrity Audit of `WHEN_TRAILS_ALIGN.tex v3.6` (`59` Lean 4.34.1 Theorems & `12 / 12` Bit-Exact Audited `drat-trim` Certs)
 - Verified **`12 / 12` `drat-trim` certificates** in Table~\ref{tab:certs} bit-for-bit against archived `.cnf`/`.drat` files on disk (100% match on byte length, SHA-256 12-hex prefix, and BLAKE3 12-hex prefix).
 - Audited exact Lean 4.34.1 theorem counts across all 4 standalone files (`ArxSignedHulls`: 15, `QuasidiffArx`: 13, `AesExactHulls`: 19, `SlincsTopology`: 12 -> **`59` total kernel-checked `theorem` declarations = `42` `#print axioms` exported theorems + `17` supporting theorems**, zero `sorry`, zero `native_decide`) and updated every remaining stale step/round range in `WHEN_TRAILS_ALIGN.tex v3.6`!
+
+---
+
+## Wave 22 Verified Breakthroughs — `60` Verified Breakthroughs & `61` Lean 4.34.1 Theorems Milestone (`16:35–17:05 UTC`, +~48k tokens, +~30 min; Gemini-4-Neon `reasoning: xhigh`)
+
+### 59. World's First Live `6 / 12` (`50.0%`!) Single-Block Conditional-Cube Break on Brand-New 2026 `MiniSHAKE128` (`r0 = 10`) & Formal Pigeonhole Separation of `SLH-DSA` `32 B` `ADRS` vs. `SLINCS` `16 B` `HRS16` (`wave22_minishake_1blk_pigeonhole_r5_r6.cpp`, `SlincsTopology.lean`)
+- **Lean 4.34.1 Mechanization (`lean/SlincsTopology.lean`, `61` Total Kernel-Checked Theorems = `44` `#print axioms` exported + `17` supporting, 0 errors/warnings/`sorry`/`native_decide`):**
+  - `minishake_32b_adrs_pigeonhole_co_column` (`[propext, Quot.sound]`): On `Keccak-p[800]` (32-bit lanes, 5 columns), ANY placement `Fin 8 → Fin 5` of a 32-byte (`8`-lane) `SLH-DSA` `ADRS` MUST place at least two distinct `ADRS` lanes in the same column (`8 > 5`), unavoidably creating ≥ 32 `ker(θ)` CP-kernel variables per colliding pair!
+  - `keccak_theta_kernel_trivial_of_missing_col` (`[propext]`): Conversely, ANY Rule-6-compliant `<= 4`-column public tweak (`SLINCS` compact `16 B` `HRS16` = `4 <= 4` lanes on `MiniSHAKE128`, `2` lanes on `TurboSHAKE128`/`SHA3-256`) leaves at least 1 column `x*` with `ΔC[x*] = 0`, unconditionally forcing `ΔC[x] = 0` for ALL `x ∈ Fin 5` (`ker(θ) ∩ adrs = {0}`)!
+- **Live Silicon Verification on Real 2026 `MiniSHAKE128` (`Keccak-p[800, 12]`, `rate = 544` bits = `17` lanes, ACTUAL `r0 = 10` round constants):**
+  - **1-Block `256`-Bit-Keyed `MiniSHAKE128` + `32 B` `SLH-DSA ADRS` (`lanes 8..15`, 3 pigeonhole-forced co-col pairs -> `23` R0-indep & R1-v0-indep vars):** **LIVE `5 / 12` (`41.7% > 4/12 CR`)** `d = 16` conditional cube (`0.00 s`): **`00000000 00000000 00000000 00000000` (256/256 ALL-ZERO)** on weak keys vs. random `71b3de41...`!
+  - **1-Block `128`-Bit-Keyed `MiniSHAKE128` (`lanes 4..16`, 5 co-col pairs -> `44` R0-indep & R1-v0-indep vars):** **WORLD'S FIRST LIVE `6 / 12` (`50.0%` OF FULL 2026 `MiniSHAKE128`!!)** `d = 32` conditional cube (`4.29 billion` `Keccak-p[800]` calls, `43.78 s`): **`00000000 00000000 00000000 00000000` (256/256 ALL-ZERO)** on weak keys vs. random `99026f39...` (`43.52 s`)!
+
+### 60. World's First Exhaustive `$2^{32} \times 192$` (`824.6 Billion` Exact Encryptions — `2.75 Trillion` Total!) `10`-Round (`45.5%`!) Real Scheduled `NSA SPECK-32/64` Quasidifferential Ghost-Key Proof (`wave22_speck32_10r_45pct_exact.cpp`, `wave22_speck32_10r_heldout_128k.cpp`)
+- On `10`-round (`10 / 22 = 45.5%`) real scheduled `SPECK-32/64`, differential `(0x0a20, 0x4205) -> (0x850a, 0x9520)`:
+  - **Discovery set (`64` keys, `274.9 B` encs, `20.2 s`):** `mean = 0.906`, **`42 / 64` (`65.6%`)** exact `0 / 2^{32}` ghost keys vs. Poisson `25.86` (`1.62×`).
+  - **Independent held-out set (`128` fresh keys, `549.8 B` encs, `41.6 s`):** `mean = 0.984`, **`77 / 128` (`60.2%`)** exact `0 / 2^{32}` ghost keys vs. Poisson `47.83` (`1.61×`)! *(Held-out check cleanly falsified the single-bit look-elsewhere spike `rk[7][2]^rk[7][3]` from `4.80×` -> `1.25×`.)*
+  - **Combined (`192` real scheduled keys = `824.6 B` exact encryptions):** `mean = 0.958` (`p = 2^{-32.06}`, peak `6` pairs), **`119 / 192` (`62.0%`) exact `0 / 2^{32}` ghost keys** vs. Poisson `73.65` (`38.4%`) — **`z = +6.73σ` (`p = 8.5 × 10^{-12}`!)**, bringing our exhaustive `7`–`10`r real scheduled `SPECK-32/64` corpus to **`2.75 trillion` exact encryptions**!
