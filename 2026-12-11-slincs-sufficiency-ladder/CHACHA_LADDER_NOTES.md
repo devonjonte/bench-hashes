@@ -26,3 +26,13 @@ Our live scan (`audit_chacha.cpp`) proves that folding `ChaCha`'s 512-bit block 
 
 1. **PNB collapse at `N = 7`:** Live measurement peeling `7 -> 3` collapses `n_PNB` from `160` (`ChaCha-6`) down to **`22 / 256`** (`234` significant key bits $\implies$ `2^{255.2}`!). Even with the strongest known 4-round multi-bit differential-linear approximations (`Coutinho–Souza Neto EUROCRYPT 2021`, `Miyashita–Ito–Miyanishi 2022`), world-record 256-bit `ChaCha-7` key recovery sits at **`2^{207}`–`2^{221} >> 2^{128}`** (over 79 bits above target!).
 2. **Collision / rebound attacks on `ChaCha` (`DM-ChaCha` / sponge):** Best published rebound collisions reach `5`–`6` single rounds (`25%`–`30%`); `7` rounds is unbroken, and `SLINCS`'s randomized `R -> K_msg` neutralizes collisions anyway.
+
+---
+
+## Consistency Audit Correction (`2026-12-12 02:45 UTC`, Prompted by Zooko; +~8k tokens, +~3 min)
+
+Our initial chart plotted **unfolded 64-byte `ChaCha`** (`r1`-style, breaking `6/20` in `2^{77.4}` via PNB, creating an apparent inversion below `ChaCha`'s `~2^{104}` 6-round CR) alongside **hardened 32-byte folded `BLAKE3`** (`SLINCS-2026-12-10-r2`). Under consistent normative **`SLINCS-2026-12-10-r2` 32-byte folded output (`y[i] = Z[i] ^ Z[i+8]`)**:
+- `N = 1..2` (1 double-round): `O(1)` exact inversion (`|z| = 2041.56`, `cor = -0.997`, `audit_chacha_folded.cpp`).
+- `N = 3` (1.5 double-rounds): live `N = 2^{26}` scan finds a real **`26.73σ` distinguisher** (`t0[14] -> y[2][1]`, `cor = +3.26 × 10^{-3}`, `audit_chacha_n3_keyrec.cpp`), but folding kills PNB backward peeling (`|F(y)| >= 2^{256}`) and leaves `128` key bits `(k_2, k_6, k_3, k_7)` untouched by Round 0, so deterministic forgery stops at **`N = 3 / 20` (`15.0%`)**.
+- `N = 4` (2.0 double-rounds, exact twin of `BLAKE3` `N = 2`): pure statistical noise (`max |z| = 4.65` w/FF, `3.92` noFF at `N = 2^{22}`/bit).
+- **Normative `SLINCS-2026-12-10-r2` `ChaCha` frontier: `2 / 20` (`10.0%`), stop `N = 3` — strictly below `6 / 20` (`30.0%`) CR with ZERO inversion!** (Keeping the unhardened 64-byte unfolded `6/20` break documented as an explicit `r1` caveat, parallel to unhardened 64-byte `BLAKE3` `r1` breaking `2.5/7`!)
