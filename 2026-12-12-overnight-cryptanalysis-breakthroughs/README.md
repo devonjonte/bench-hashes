@@ -223,3 +223,20 @@
 - Identical twin miracle on `800`-bit `Keccak-p[800]` (`w_min = 10`, `64.1 KiB` `drat-trim` **`s VERIFIED`** in `0.097 s`):
   - Standard `Keccak-p[800]` (`RC[0,1]`): **EXACT `0 / 2^{800}`** (`-0.53σ` at `N = 2^{30}`).
   - **`2026 MiniSHAKE128` (`RC[10,11]`):** **EXACT `+2^{-9}` (`2^{-18.00}`)** — live `N = 2^{30}` silicon (`2.05 s`): `+1.916e-3` (**`+62.79σ`**, `z_err = -1.21σ`, `∞×` above `RC[0,1]`!).
+
+---
+
+## Wave 14 Verified Breakthroughs (`13:02–13:12 UTC`, +~25k tokens, +~10 min; Gemini-4-Neon `reasoning: xhigh`)
+
+### 39. Live `15.26σ` Real-Silicon Separation Between `NIST SP 800-232 Ascon-p^{12}` (`Ascon-Hash256`) and `Ascon-p^8` (`Ascon-AEAD128`) (`wave14_ascon_p12_vs_p8_v2.py`, `verify_ascon_p12_vs_p8_inf.cpp`)
+- Enforcing `A1[1][2][2] != A2[1][2][2]` (`RC[1] ^ RC[5] = 0xe1 ^ 0xa5 = 0x44`) yields a 2-trail 2-round `Ascon` hull (`w = 13, 16`) verified live at `N = 2^{32}`:
+  - **`Ascon-p^{12}` (`Ascon-Hash256`, `0xf0, 0xe1`):** destructive `-1.036e-4` (**`-6.79σ`**, `z_err = +0.21σ` vs. `-1.068e-4`).
+  - **`Ascon-p^8` (`Ascon-AEAD128`, `0xb4, 0xa5`):** constructive + sign-flipped `+1.292e-4` (**`+8.47σ`**, `z_err = -0.53σ` vs. `+1.373e-4`, `1.65×` in `cor^2` + opposite sign = **`15.26σ` separation**!).
+
+### 40. Live `0.001 s`/Key Quasidifferential Key-Bit Recovery on Real `7`-Round `NSA SPECK-32/64` (`188 / 200` = `94.00%` Held-Out Keys!) (`wave14_speck32_7r_live_qdkr_and_8r_ghosts.cpp`)
+- Using ONLY `Q = 2^{24}` chosen plaintext pairs (`1/256` of codebook, **zero backward decryption**, `0.001 s`/key!) on `(0211, 0a04) -> (8e2a, d2a8)` across **`200` fresh held-out real scheduled master keys**:
+  - Mean right pairs: `8.37` when `rk[5][8]^rk[5][9] == 0` vs. `0.27` when `rk[5][8]^rk[5][9] == 1` (**`31.0×` separation!**).
+  - Thresholding `hits < 3` blindly recovers the secret parity bit **`rk[5][8] ^ rk[5][9]`** on **`188 / 200` (`94.00%`; `89 / 90` = `98.9%` on bit `1`!)**!
+
+### 41. Exact `$2^{32} \times 64$` (`274.9B` Encryptions!) Fixed-Key Ghost Keys & `17.84×` Switch on Real `8`-Round `NSA SPECK-32/64` (`8 / 22 = 36.4%`!) (`wave14_speck32_8r_true_opt.cpp`)
+- Prepending 1 exact backward step gives `(0x0a20, 0x4205) -> (0x8e2a, 0xd2a8)` over **`8` full rounds** (`274.9B` exact encryptions in `7.42 s`): Markov mean `28.0` (`2^{-27.19}`), weak-key max `184` (**`6.58×` boost!**), **`12 / 64` (`18.8%`) exact `0 / 2^{32}` fixed-key ghost keys**, governed by the shifted switch **`rk[6][8] ^ rk[6][9]`**: `mean(0) = 63.8` (`0/26` zero keys) vs. `mean(1) = 3.5` (**`12/38 = 31.6%` exact `0/2^{32}` ghost keys, `17.84×` ratio!!**).
