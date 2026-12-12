@@ -111,3 +111,31 @@
 
 ### 20. First-Ever Exact Signed Linear Hulls on `NIST SP 800-232 Ascon` (`wta_ascon_parallel.py`, `run_ascon_2r_hulls.py`)
 - Exact 5-bit `Ascon` S-box LAT (`377` nonzero entries, weights `[0, 1, 2]`) + `allsat_hull` + `N = 2^{28}` real silicon: `2`-round `Ascon` exhibits both **constructive** (`+2/-0`, `2^{-17.66}` vs single `2^{-18.00}`, real NIST RC `+34.68σ` vs RC=0 `-37.29σ` = **`71.97σ` NIST-RC sign inversion!**) and **destructive** (`+1/-1`, `2^{-18.39}`) signed interference, proving `2r` twin weight `>= 9` (`w <= 8` UNSAT).
+
+---
+
+## Wave 8 Verified Breakthroughs (`10:44–11:36 UTC`, +~48k tokens, +~52 min; Gemini-4-Neon `reasoning: xhigh`)
+
+### 21. Lean 4.34.1 `AesExactHulls.lean` (`12` New Kernel-Checked Theorems; `29` Theorems Total Across `3` Standalone Files!)
+- Zero errors, zero warnings, zero `sorry`, zero `native_decide`:
+  - `col_inter_diag_unique` (**zero axioms!**): proves `Col k ∩ Diag d = {(k - d, k)}` on `Fin 4 × Fin 4` (`Prop. aes3r`).
+  - `exact_3r_full_state_equals_active_16bit` & `exact_zero_active_implies_full_zero`: formalizes exact full-$2^{128}$ `3`-round `AES` linear-hull & differential-hull factorization + exact `0 / 2^{128}` ghost-key lift.
+  - `sum_of_prps_3r_universal_forgery`: formalizes the Wave-7 **`2^{112} -> 2^8` (`255`-XOR)** universal WOTS leaf-secret forgery theorem on BOTH `DualKey-XOR-AES-128` and `4`-Diag `Sum-of-PRPs-AES-256`.
+  - `sum_of_prps_r0_c1_off_col0_zero` & `sum_of_prps_r0_c1_col0_indep_of_outer_key`: formalizes the Wave-4 Rule #6 `Diag 0` key-isolation theorem behind the `2^{64}` `O(1)`-RAM `c = 1` collapse.
+
+### 22. Real-Silicon `3`-Round `ChaCha` (`N = 2^{30}` & `N = 2^{32}`) Verification & `1,259×` `RFC 8439` Constant Hull Suppression (`wta_chacha_3r_4r_fast.py`, `verify_chacha_3r_4r_silicon.cpp`)
+- Full `512`-bit `ChaCha` permutation matches exact signed hulls across all 3 hulls within **`|z_pred| <= 1.17σ`**:
+  - `cc_hr3_m0_w6` (`5` trails `+0/-5`): `-2.0791e-2` (`-681.28σ`, `z_pred = +0.72σ` vs. `-2.0813e-2`).
+  - `cc_hr3_m12_w10` (`15` trails `+15/-0`): `+1.7638e-3` (`+57.80σ`, `z_pred = +1.17σ` vs. `+1.7281e-3`).
+  - `cc_hr3_m4_w13` (`35` trails `+35/-0`, `N = 2^{32}` = `4.29B` samples): **`+2.7855e-4` (`2^{-23.62}`, `+18.26σ`, `z_pred = -0.46σ` vs. `+2.8563e-4`, `+9.4σ` above Parseval `2^{-25.72}`!)**.
+- **Real `RFC 8439` `"expand 32-byte k"` constant suppression:** fixing `v[0..3]` to RFC 8439 constants vs. `0` suppresses `cc_hr3_m12_w10` by **`1,259×` (`10.30` bits in `cor^2`!)** (`+1.0478e-2` / `+343.35σ` zero-const $\to$ `+2.9534e-4` / `+9.68σ` RFC 8439) and collapses `cc_hr3_m4_w13` from `+18.26σ` into noise (`-0.27σ`)!
+
+### 23. Four Single-Source `drat-trim` `s VERIFIED` Certificates on `32 B`-Folded `BLAKE3` (`b3_folded_canonical_cert.py`)
+- Built directly on `e1.build_arx16_lin` (zero circuit duplication, causally verified against `allsat_hull`):
+  - `HR = 1` (`0.5` r): exact `W_min = 4` general (`b3_folded_hr1_gen_w3.drat`, `724 KiB`, **`s VERIFIED`**) and `W_min = 6` `BLINCS` `M_in[0..7]=0` (`b3_folded_hr1_blincs_w5.drat`, `432 KiB`, **`s VERIFIED`**).
+  - `HR = 2` (`1.0` r): `32 B` folding jumps linear weight from unfolded `W_min = 2` (`cor^2 = 2^{-4}`) to **`W >= 9` general** (`b3_folded_hr2_gen_w7.drat`, `141.9 MiB`, **`s VERIFIED`**; `kissat` UNSAT `w <= 8`) and **`W >= 12` `BLINCS`** (`b3_folded_hr2_blincs_w9.drat`, `103.5 MiB`, **`s VERIFIED`**; `kissat` UNSAT `w <= 11`) — a `+14`-bit 1-round linear jump!
+
+### 24. Rule #6 Fourth Paradigm Proof on `Fold128-SHA-256` (`rule6_sha256_fold128_live.cpp`, `rule6_sha256_n24_push.cpp`) + Keccak `5`-Round Number-Theoretic Obstruction (`find_same_y_k3_k4_r5.py`)
+- **`SHA-256` Rule #6 (`10`-step gap!):** Under Rule #6 tweak-first `[adrs || sk_seed || P]` (matching NIST FIPS 205 `SLH-DSA-SHA2`'s `ADRS^c || SK.seed`), `Fold128-SHA-256` (`0x4`/`0x8`) is pure noise already at `N = 12` steps (`2.54σ`). Under naive key-first `[sk_seed || P || adrs]` (`adrs` in `W[12..15]`), `N = 20` hits **probability `1.0` (`2,896.31σ`)**, `N = 21` hits **`3,826.88σ` (`+0.6606`)**, and **`N = 22` hits live `33.43σ` (`key 0`) & `31.92σ` (`key 1`) at `N = 2^{28}`**!
+- **Keccak `5`-round exact structural theorem:** Proved zero `k = 2` (`4`-bit) same-`y` `CP`-kernel cycles exist on both `Keccak-p[1600]` (`w=64`) and `Keccak-p[800]` (`w=32`), enumerated all `575` (`w=64`) and `1,159` (`w=32`) `k = 3, 4` cycles (`87` & `25` forward-valid), and proved all `25/25` 1-bit `Δ2` lanes and all `575` `k=3,4` `Δ2` cycles UNSAT for 4-round `Δ2->Δ3->Δ4->R4(256b=0)`.
+- **Master Edition `WHEN_TRAILS_ALIGN.pdf v2.3`:** 17 pages, 8 primitives (all 8 with exact hulls + silicon/full-codebook verification!), `29` Lean 4.34.1 theorems, ZERO warnings, ZERO overfulls, ZERO banned strings.
