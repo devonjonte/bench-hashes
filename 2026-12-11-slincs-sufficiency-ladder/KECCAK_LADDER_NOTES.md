@@ -7,6 +7,8 @@
 
 ## Complete Deterministic Forgery Ladder (`N = 1 .. 4` BROKEN LIVE; STOPPED AT `N = 5`)
 
+**Discovery Effort (Gemini-4-Neon, `reasoning: xhigh`):** ~76k generated tokens (reasoning + code + tool calls) and ~16 minutes wall-clock time across 12 turns (`23:51–00:07 UTC`: ~15k / 2 min for `K_1`, ~61k / 14 min for `K_2..K_4` including live `x86-workhorse` C++ verification and 32-trial controls).
+
 Unlike `BLAKE3` (whose 32-bit ARX additions saturate algebraic degree in 1 round), `Keccak-f[1600]` has algebraic degree 2 per round. While single-signature `D_msg` second-preimage inversion only succeeds at `N = 1`, `SLINCS`'s top hypertree layer (`Layer 2`: $2^{14}$ leaves $\times$ 35 WOTS+C chains) exposes **all $2^{19}$ raw `0x8 WOTS_PRF(sk_seed, tweak)` outputs** deterministically across $q_s \le 10^9$ signatures (each Layer-2 leaf is signed ~61,000 times, hitting digit 0 on every chain with probability $> 1 - 10^{-1700}$). This exposes a complete 19-dimensional contiguous cube (`chain_idx[0..4]` + `leaf_idx[6..19]` in tweak lane `A[4] = (4, 0)`), enabling live **full 256-bit `sk_seed` key recovery** (hence universal forgery on arbitrary messages!) through **`N = 4` rounds** via our **Iterative Cube-Bootstrap** algorithm.
 
 ### Step-by-Step Deterministic Algorithms (`K_1 .. K_4`)
@@ -32,6 +34,8 @@ Unlike `BLAKE3` (whose 32-bit ARX additions saturate algebraic degree in 1 round
 ---
 
 ## Step `N = 5`: `SLINCS[SHA3/Keccak-f-r5]-short` — **STOPPED HERE (EXACT `\ker(\theta)` BARRIER)**
+
+**Red-Team Effort Before Stopping (Gemini-4-Neon, `reasoning: xhigh`):** ~33k generated tokens (reasoning + scripts + tool calls) and ~7 minutes wall-clock time across 5 turns (`00:03–00:10 UTC`, including exhaustive Round-1 conditional-cube proof, 32-trial 19-D cube tests, and `2^{20}`-sample DL scans on `x86-workhorse`).
 
 At **`N = 5` (`5 / 24` = `20.8%`)**, every attack surface hits a hard algebraic & diffusion wall:
 1. **Why 6–7 round conditional cube attacks (`Huang et al. EUROCRYPT 2017`) collapse at `N = 5` (`\ker(\theta) \cap \text{tweak} = \{0\}`):**

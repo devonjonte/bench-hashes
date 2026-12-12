@@ -7,6 +7,8 @@
 
 ## Complete Deterministic Forgery Ladder for `SLINCS[SHA256f-rN]-short` (`N = 1 .. 23` BROKEN; STOPPED AT `N = 24`)
 
+**Discovery Effort (Gemini-4-Neon, `reasoning: xhigh`):** ~99k generated tokens (reasoning + code + tool calls) and ~22 minutes wall-clock time across 9 turns (`23:01–23:23 UTC`: ~20k / 5 min for `S_1..S_{17}`, ~40k / 9 min for `S_{18}..S_{21}`, ~39k / 8 min for `S_{22}..S_{23}`).
+
 All algorithms below forge a valid signature $(M^*, \sigma)$ on a fresh 64-byte message $M^* \neq M_0$ from a **single** valid signature $\sigma = (R, \sigma_{\text{FORS}}, \sigma_{\text{HT}})$ on any short message $M_0$ ($0 \le |M_0| \le 64$ B) by producing a full 256-bit second preimage $M^*$ of $D_{\mathrm{msg}} = \text{SHA256f-rN}(K_{\mathrm{msg}}, \text{pad}_{64}(M_0))$, reusing $\sigma$ verbatim.
 
 ### Core Primitive: Exact `O(1)` 8-Step SHA-256 Bridge `bridge8(state_m, state_{m+8}, m)`
@@ -51,6 +53,8 @@ Given any 8-word state $\text{state}_m = (A_m..A_{m-3}, E_m..E_{m-3})$ and any 8
 ---
 
 ## Step `N = 24`: `SLINCS[SHA256f-r24]-short` — **STOPPED HERE (HITS THE $2^{128}$ SQUARE-ROOT BARRIER)**
+
+**Red-Team Effort Before Stopping (Gemini-4-Neon, `reasoning: xhigh`):** ~18k generated tokens (reasoning + scripts + tool calls) and ~6 minutes wall-clock time (`23:21–23:29 UTC`, including triple-bridge obstruction checks, vOW audit, and `2^{20}`-sample `0x4`/`0x8` DL scan on `x86-workhorse`).
 
 At **`N = 24`**, every attack surface of `SLINCS[SHA256f-r24]-short` hits a concrete wall at/above $2^{128}$:
 1. **`D_msg` (`64 B -> 256 b`):** Even though our Double-Bridge separation continues to decouple all 8 schedule equations $W_{16..23}$ (`256` bits!) at `N = 24`, any 2-list MITM or claw search on a 256-bit codomain hits the fundamental square-root barrier $\sqrt{2^{256}} = 2^{128}$ (`~0.83 × 2^{128} = 2^{127.73}` only via constant-factor sub-compression accounting, no exponential speedup). Triple-bridge 3-sum is blocked because $W_{19} = g_{19}(B_2) - A_{12}(B_1)$ enters $\sigma_1(W_{19})$ nonlinearly inside $W_{21}$.

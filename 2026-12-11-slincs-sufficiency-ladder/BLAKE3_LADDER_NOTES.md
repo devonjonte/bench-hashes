@@ -7,6 +7,8 @@
 
 ## Step `N = 1`: `BLINCS[BLAKE3f-r1]-short` — **BROKEN IN `O(1)` (~21 μs, 100% DETERMINISTIC)**
 
+**Discovery Effort (Gemini-4-Neon, `reasoning: xhigh`):** ~40k generated tokens (reasoning + code + tool calls; ~37.5k on the 1-round TCR phase-transition warm-up + ~3k for `A_1`) and ~7 minutes wall-clock time (`22:10–22:18 UTC`).
+
 ### Deterministic Forging Algorithm `A_1` (`forge_blincs_r1_short.py`)
 - **Queries:** 1 valid signature $\sigma = (R, \sigma_{\text{FORS}}, \sigma_{\text{HT}})$ on *any* short message $M_0$ ($0 \le |M_0| \le 64$ B).
 - **Cost:** **~1 compression equivalent** (~150 32-bit arithmetic operations, **`~21 μs`**, zero loops, zero branching, zero RAM, **100% deterministic success**).
@@ -24,6 +26,8 @@
 ---
 
 ## Step `N = 2`: `BLINCS[BLAKE3f-r2]-short` — **STOPPED HERE (NO GENUINE SUB-$2^{128}$ DETERMINISTIC FORGER FOUND AFTER MAJOR EFFORT)**
+
+**Red-Team Effort Before Stopping (Gemini-4-Neon, `reasoning: xhigh`):** ~116k generated tokens (reasoning + scripts + tool calls) and ~25 minutes wall-clock time across 19 turns (`22:24–22:49 UTC`, including `x86-workhorse` SAT/Wallén/`2^{28}` DL scans).
 
 Incrementing `N = 1 -> 2` adds Round 1 (`C0..C3`, `E0..E3`), reusing all 16 message words through `MSG_PERM`. Every attack surface of hardened `BLINCS[BLAKE3f-r2]-short` (`2026-12-10-r2`) was red-teamed systematically:
 
