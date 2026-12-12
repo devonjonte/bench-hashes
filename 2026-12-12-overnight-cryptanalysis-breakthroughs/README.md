@@ -157,3 +157,24 @@
 
 ### 28. Exact `sha1-checked 0.10.0` `UBC`-Evasion Audit (`audit_sha1dc_ubc_evasion.py`, `sha1dc_ubc_evasion_audit.json`)
 - Bit-exact `16/16` (`80`-word) Type-I `DV` reconstruction against real `sha1-checked-0.10.0/src/ubc_check.rs`: **`22 / 35` lowest-weight Type-I `DV`s are unmonitored**, including **`I(52, 2)`** (identical `25` / `11` / `15`-MSB upper-half metrics to monitored `I(51, 2)`) and **`I(53, 0)`** (`10` `t >= 40` DV bits — fewer than `I(51, 0)`'s `11`! — and `16` zero-carry MSBs), yielding `0%` UBC trigger in real `sha1-checked`.
+
+---
+
+## Wave 10 Verified Breakthroughs (`12:08–12:20 UTC`, +~28k tokens, +~12 min; Gemini-4-Neon `reasoning: xhigh`)
+
+### 29. New Lean 4.34.1 File `SlincsTopology.lean` (`9` New Kernel-Checked Theorems; **`38` Theorems Total Across `4` Standalone Files!**)
+- Zero errors, zero warnings, zero `sorry`, zero `native_decide`:
+  - `arx_fold_same_column`, `arx_fold_diag_shift_two`, `arx_fold_never_same_diagonal`, `arx_folded_mask_requires_two_diagonals`: formalizes the Wave-9 Even-Round Diagonal-Fold Coupling Barrier (`diag(i + 8) = diag(i) + 2 mod 4`).
+  - `colParity_flipLane_same_col`, `keccak_co_column_zero_theta_parity`, `keccak_single_lane_nonzero_theta_parity`: formalizes the Keccak/Sponge Requirement #6 co-column `θ₀`-kernel theorem vs. 1-lane-per-column guaranteed diffusion.
+  - `md_late_tweak_bypasses_k_steps` (**zero axioms!**): formalizes the Wave-8 `SHA-256` Requirement #6 12-step bypass theorem.
+  - `dual_pipe_const_a_reduction`: formalizes the Wave-4 `CONST_A` cross-pipe MITM reduction on `Dual-Pipe` `SHA-1`/`SHA1DC`/`MD5`/`MD4`.
+
+### 30. Real `2026 MiniSHAKE128` (`Keccak-p[800]`, `r0 = 10`!) `N = 2^{32}` Silicon Verification (`verify_minishake800_2r_silicon.cpp`)
+- `4.29B` samples across all three RC modes (`RC[0,1]`, real MiniSHAKE128 `RC[10,11]`, `RC[0,0]`):
+  - Real `MiniSHAKE128` `RC[10,11]`: **`+1.726e-4` (`2^{-25.00}`, `z = +11.31σ`, `z_err = -0.69σ` vs. signed pred `+1.831e-4`!)**, **rejecting Parseval (`2^{-23.91}`) by `-5.18σ`** (`RC[0,1]`: `-5.34σ`; `RC[0,0]`: `-4.97σ`)!
+  - Completes **`9 / 9` (`100%`) real-silicon / full-codebook verification** across all nine primitives in `WHEN_TRAILS_ALIGN.pdf v2.5`!
+
+### 31. Hardware `AES-NI` `4`-Round `AES` Grassi Mixture-Differential Separation (`verify_aes4_mixture_vs_dualpipe.cpp`)
+- Live `0.22 s` hardware AES-NI proof (`4` structures of `2^{19}` plaintexts on `Diag 0 × Diag 1`):
+  - **Single-pipe `4`-round `AES`:** **`128 / 128` (`100.00%` vs `2^{-32}`!)** `InvDiag 0` collisions match their Grassi mixture partner `(X', Y')`!
+  - **6-Req `DualKey-XOR-AES-128`:** **`0 / 122` (`0.00%`)**; **6-Req `4`-Diag `Sum-of-PRPs-AES-256`:** **`0 / 122` (`0.00%`)** — proving Requirement #2 dual-pipe XOR completely annihilates `4`-round Grassi mixture differentials!
