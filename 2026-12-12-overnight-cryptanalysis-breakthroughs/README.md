@@ -51,3 +51,36 @@
 ### 8. Exact `SHA-256` Shifted-Basis Wall (`N = 24`) & 5-Req `AES` Dimension-Bound Wall (`48 > 32` at `N = 4`)
 - Exhaustive shifted-basis State-MITM search on `SHA-256` confirms `0` splits beating `2^{128}` above `N = 20`, alongside the exact `256 - min(a, b) >= 128` Double-Bridge pigeonhole wall at `N = 24`.
 - `wta_aes_and_n4_hardened.cpp` confirms `0/16` balanced Square bytes and pure noise (`2.43σ / 2.76σ` at `N = 2^{22}`) on `N = 4` `Sum-of-PRPs-AES-256` and `DualKey-XOR-AES-128`, alongside the exact `48 > 32`-bit parallel-cipher byte-isolation obstruction on `D_msg`.
+
+---
+
+## Wave 3 & Wave 4 Verified Breakthroughs (`08:38–09:55 UTC`, +~85k tokens, +~75 min; Gemini-4-Neon `reasoning: xhigh`)
+
+### 9. Exact Full-State ($2^{128}$) 3-Round `AES` Linear Hulls & Exact-Zero Cancellation Keys (`aes_3r_exact_2p128_hull.cpp`, `verify_aes_3r_exact_nontrail.cpp`)
+- Proved structurally (`Col 0 ∩ Diag 0 = {(0,0)}`) that the `65,025`-term `(m, n)` 9-S-box sum is **100% exact over all `2^{128}` plaintexts** of real 3-round `AES` (zero unenumerated trails!), depending only on `k1 = K1[0,0]` and `k2 = MC^{-1}(K2_col0)[0]`.
+- **`(3f,15,1f,1f) -> (17,02,6e,0d)` (`50,394` exact trails):** single `2^{-54.00}`, Parseval `2^{-49.48}`, **WeakKey `(0xf5, 0x32)` = `-1,377,819,426,816 / 2^{63}` (`2^{-45.35}`, `+8.65` bits = `402.0×` over single-trail, `+4.13` bits = `17.6×` over Parseval)**.
+- **`(39,34,2d,2d) -> (10,10,66,22)` (`40,547` exact trails):** WeakKey `(0x5e, 0xca)` = `+450,765,389,824 / 2^{63}` vs. **ZeroKey `(0xc3, 0x76)` = EXACT INTEGER `0 / 2^{128}`** (`12 / 225` scanned 3-round hulls exhibit exact integer zero keys).
+- Independently cross-verified via direct non-trail `2^{32} + 2^{32}` cipher evaluation (zero LATs) matching every single integer digit (`-1377819426816`, `+450765389824`, and `0`).
+
+### 10. Real FIPS 180-4 `SHA-256` Signed Hulls Pushed to `9` Steps (`N = 2^{32}` Silicon!) & `10` Steps (`run_sha256_9s_silicon.py`, `run_sha256_10s_11s.py`)
+- **`9` steps (`SHA256_9s_hull`, `gin = a[0]`, `w_min = 15`, `383` trails in `w <= 22`):** single `2^{-30.00}` (invisible `2.0σ` noise at `N = 2^{32}`!), Parseval `2^{-27.76}`, signed `+1.94e-4 (2^{-24.66})` vs. **real `N = 2^{32}` (`4.29B`) silicon: `+2.021e-4 (2^{-24.55}, z = +13.24σ)` under real FIPS `K_r`** (**`+5.45` bits = `43.7×` over single-trail**, matching prediction to `0.52σ`) and **`-2.050e-4 (z = -13.44σ)` under `K_r = 0`** (`26.68σ` deterministic sign flip!).
+- **`10` steps (`gin = a[0]`, `w_min = 25`, `545` trails in `w <= 30`):** single `2^{-50.00}`, Parseval `2^{-47.79}`, **signed `2^{-44.19}` (`+5.81` bits = `56.1×` over single-trail)**, preserving full FIPS-`K_r` sign flip.
+- **Standalone Paper A `WHEN_TRAILS_ALIGN.{tex,pdf}` upgraded to `v2.0` (15 pp., 0 warnings, 0 overfulls, 17/17 Lean 4.34.1 theorems):** published live (`e8fca48`) and pushed to PR `#119` (`7ce0bc5`).
+
+### 11. 2-Step Fold-Canceling Masks on 32 B Folded `BLAKE3` (`HR = 3`) & `ChaCha` (`R = 3`) (`test_b3_hr3_hr4_exact_dl.cpp`, `test_fold_cancel_b3r2_chachar4.cpp`, `verify_chacha_r3_foldcancel_20of20.cpp`)
+- **`1.5`-round (`HR = 3`) `32 B` folded `BLINCS` `BLAKE3`:** `rotl7(dy[5]) ^ dy[1]` cancels `c_out` across the fold, amplifying `HR 0`-peeled correlation `37×` from `6.78σ` to **`248.83σ` (`|cor| = 0.0607` at `N = 2^{24}`)** with `52 / 64` neutral bits (`HR = 4` = `N = 2` holds at `3.55σ` noise!).
+- **`3`-round `32 B` folded `ChaCha`:** `(m7[26], M[26])` (`M = m7 ^ rotl1(dy)`) exposes key-dependent feedforward carry interference (`k[w+4][25]`), firing at `18.4σ–105.7σ` on `10/10` random keys at `N = 2^{20}` (up to **`739.64σ` / `+0.1806`** `R1`-filtered at `N = 2^{24}`), separating `20/20` true `(k_c, k_{c+4})` keys using `16×` fewer pairs (`Q = 2^{19}`, avg `+12.39σ`); `N = 4` holds at `3.84σ`.
+
+### 12. Self-Red-Team Breakthrough #1: `2^{64}` Time, `O(1)` (`< 1 KiB`) RAM Break of Standard `4`-Round `Sum-of-PRPs-AES-256` (`c = 1`) + Rule #6 Fix (`break_aes256_sumprp_r4_2p64_live.cpp`)
+- **Linear-Difference Collapse across `MC_2`:** With textbook 1-byte domain constant `c = (1, 0, ..., 0)`, fixing Diagonal 0 of `M` (`2^{32}` outer loop) freezes the ENTIRE 16-byte XOR difference `D_3` entering `SB_3`! Each of the 4 columns of `R4` then decouples completely into an independent `2^{32}` `O(1)`-RAM sweep (`4 × 2^{32}` total per Diag 0) $\implies$ **`2^{64}` AES-256 equivalents, `O(1)` (`< 1 KiB`) RAM (`T × M′ = 2^{64} << 2^{128}`)** for full `128`-bit preimage (and `2^{65}` for 2-block `256`-bit `D_msg`)!
+- **Live Verified (`3/3` full `2^{34}` sweeps in `0.53 s` each, `O(1)` RAM):** `col survivors = [2,2,2,2], [6,6,2,2], [2,4,2,2]`, recovering **all `128 / 128` bits of `M^*` bit-exact**!
+- **Exact Rule #6 Fix:** Use a **4-diagonal constant `c = 0xFF...FF`** in `Sum-of-PRPs-AES-256` (or `DualKey-XOR-AES-256` `E_{K_A}(M) ^ E_{K_B}(M)`), activating all 4 columns after `R1` and restoring the `N = 4` stop wall (`3 / 14 = 21.4%`).
+
+### 13. Self-Red-Team Breakthrough #2: `CONST_A` Cross-Pipe Double-Bridge `MITM` Advancing All Four `Dual-Pipe` Modes (`verify_dualpipe_sha1_n16_17_18.py`, `verify_dualpipe_md5_n23_md4_n22.py`)
+- By running Pipe-A `bridge5`/`bridge4` on BOTH BLUE (into fixed `CONST_A`) and RED (out of `CONST_A`) and matching Pipe B's state + crossing message words via 2-list MITM (`100 / 100` bit-exact verified on every cipher!):
+  - **`Dual-Pipe SHA-1` & `Dual-Pipe SHA1DC`:** **`15/80 -> 18/80 (22.5%)`** (`N=16: 2^{81}`, `N=17: 2^{97}`, `N=18: 2^{113}`, exact `256`-bit stop wall at `N = 19`!).
+  - **`Dual-Pipe MD5`:** **`22/64 -> 23/64 (35.9%)`** (`N=16..20: 2^{64}`, `N=21..22: 2^{80}`, `N=23: 2^{97}`, exact stop wall at `N = 24`!).
+  - **`Dual-Pipe MD4`:** **`19/48 -> 22/48 (45.8%)`** (`N=16..18: 2^{64}`, `N=19: 2^{80}`, `N=20..22: 2^{97}`, exact stop wall at `N = 23` — still rescuing full `48/48` MD4!).
+
+### 14. World's First Live `5 / 12` (`41.7%`) Co-Column Key-Recovery Break on 2026 `MiniSHAKE128` (`cond_cube_minishake_r5_r6_c1cancel.cpp`, `live_minishake_r6_break.cpp`)
+- Under naive co-column `adrs` (violating Rule #6), strict 1-block `MiniSHAKE128` (`r0 = 10`, `byte 67 = 0x9F`) breaks **LIVE at `5 / 12 (41.7%)` in `0.50 s`** (`d = 16`, `20` linear key conditions -> `2^{36}` total work; **`10 / 10` exact `256/256` ZERO vs. `0 / 20` random FALSE**), exceeding `MiniSHAKE128`'s `4 / 12` CR frontier and proving Rule #6 mandatory for `MiniSHAKE128` as well (while `6/12` hits the exact `w = 32` max-dim `31 < 32` barrier).
