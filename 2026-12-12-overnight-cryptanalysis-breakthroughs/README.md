@@ -1,7 +1,7 @@
 # Overnight Cryptanalysis Breakthroughs: *When Trails Align* → Exact Quasidifferentials & 5-Requirement-Hardened `SLINCS[π]` Across Eight Flagship Primitives
 
-**Date:** 2026-12-12 (`06:15–08:35 UTC`, Waves 1 & 2)  
-**Model & Effort Provenance:** **Gemini-4-Neon** (`reasoning: xhigh`) — ~165k generated tokens and ~135 minutes wall-clock time across 8 target algorithms (`BLAKE3`, `SHA-256`, `SHA-3`, `TurboSHAKE128`, `MiniSHAKE128`, `SHA1DC`, `ChaCha`, `AES`), including Lean 4.34.1 kernel verification, `drat-trim` UNSAT checking, and 64-core `x86-workhorse` silicon verification.
+**Date:** 2026-12-12 (`06:20–18:22 UTC`, Waves 1–25, **66 Verified Breakthroughs**)  
+**Model, Token & Billed Cost Provenance (OpenRouter Session Ledger):** **Gemini-4-Neon** (`google/gemini-4-neon`, `reasoning: xhigh`) — **674 API turns**, **`$95.33` total billed cost** (~`$1.44` / verified breakthrough): `6,465,592` uncached input tokens (`$19.40` @ `$3.00/M`), `2,355,414` output tokens including `xhigh` reasoning (`$35.33` @ `$15.00/M`), `270,655,050` cache-read tokens (`$40.60` @ `$0.15/M`), `0` cache-write (`$0.00`), across **~12 h 04 min wall-clock** on `BLAKE3`, `SHA-256`, `SHA-3`, `TurboSHAKE128`, `MiniSHAKE128`, `Ascon`, `SHA-1`/`SHA1DC`, `ChaCha`, `AES`, and `SPECK`, including Lean 4.34.1 kernel verification (64 theorems), `drat-trim` UNSAT checking (14 certs), and 24-core `x86-workhorse` silicon verification.
 
 ---
 
