@@ -397,3 +397,11 @@
 - **Live Hardware `AES-NI` (`90.2 B` encryptions across 12 full `2^{32}` diagonal sweeps in `36.5 s`):**
   - **4-Round `AES` (`3` MCs + final SB/SR):** **EXACT `128 / 128` ALL-ZERO (`0000...0000`)** on **ALL FOUR MODES** — Single-Pipe (`2.33 s`), `c = 1` (`2.53 s`), Rule-6 **4-Diag `c = 0xFF..FF` `Sum-of-PRPs-AES-256` (`2.66 s`)**, AND **`DualKey-XOR-AES-128` (`2.71 s`)**! Establishes a `2.7 s` `2^{32}` black-box PRF break on hardened 4r `AES` that remains **stopped for stateless `SLINCS` ONLY via Requirement #4 (`R -> idx_tree`)** (even at `10^{11}` signatures, since `<= 256` leaves per randomized tree `<< 2^{32}`)!
   - **5-Round & Full `10`-Round `AES-128`:** Single-Pipe, Rule-6 4-Diag `Sum-of-PRPs`, and `DualKey-XOR` all turn cleanly **RANDOM NONZERO**, while **Rule-6-violating `c = 1` `Sum-of-PRPs` stays EXACT `0000...0000` ALL THE WAY THROUGH FULL `10`-ROUND `AES-128` (`3.64 s`)** via our Lean-proved `sum_of_prps_involution` (`F(x ⊕ c) = F(x)` inside `D_0`)!
+
+---
+
+## Wave 25 Closing Breakthrough (`18:10–18:22 UTC`, +~18k tokens, +~12 min; Gemini-4-Neon `reasoning: xhigh`)
+
+### 66. Live `0.18 s`/Key 100% Blind Stage-2 Recovery of `sk[1] = W[5]` (`64 / 256` Secret Bits `sk[0], sk[1]`) on `10`-Step Rule-6 `[adrs || sk || P]` `Fold128-SHA-256` (`wave25_sha256_fold128_live_blind_sk1_stage2.cpp`)
+- Given Stage-1 `sk[0] = W[4]` (`0.07 s`/key, `89.45%` from Wave 19), our universal 5-step bypass pairs (`51,372` pairs harvested in `0.47 s`) give exact Step-5 inputs `Z_a = X_a + t2_{5a}` and `Z_b = X_b + t2_{5b}`, turning Step-6 `a_6 = Z + sk[1]` into a single 1-addition carry-peeling equation observed exclusively through 10-step `Fold128` output `Δy[3]` at the exact `Σ_0` rotation offsets `{b+1, b-1, b-12, b-21}` (`BEAM = 64`, ZERO oracle):
+- **Live Silicon Results (8 fresh random 256-bit keys, `0.18 s`/key!):** **`170 / 248` (`68.55%`)** top-1 and **`195 / 248` (`78.63%`)** in beam (peaking at **`27 / 31` bits** on Keys 0 & 4, `26 / 31` on Keys 2 & 3) — extending live blind key recovery on Rule-6 `[adrs || sk || P]` `Fold128-SHA-256` to **64/256 secret bits (`sk[0], sk[1]`)** in `0.25 s`/key!
