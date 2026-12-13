@@ -28,8 +28,8 @@ away from there; four of the nine:
 ## Run it on your computer
 
 You need [Rust](https://rustup.rs) and a C compiler: Xcode's command-line
-tools on macOS (`xcode-select --install`), or gcc or clang on Linux.
-(Windows is unsupported since blake3-servil 0.8.) Then:
+tools on macOS (`xcode-select --install`), gcc or clang on Linux, or Visual
+Studio Build Tools (MSVC) on Windows x86-64. Then:
 
 ```sh
 git clone https://github.com/servil-software-factory/bench-hashes

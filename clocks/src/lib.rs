@@ -78,15 +78,16 @@
 //! ([`measure_after_gaps_prepared`]): the sum's rounding averages out. A median or
 //! a minimum of single short readings keeps the rounding; take neither.
 
-// Supported native targets: Linux (x86_64, aarch64) and Apple macOS (aarch64,
-// x86_64). Hand-written libc ABI constants (`CLOCK_MONOTONIC_RAW`, 64-bit
-// `Timespec`) are only verified on these targets; refuse untested OS/arch
-// combinations at build time (Chapter 1 trigger 6; BLAKE3 #160).
+// Supported native targets: Linux (x86_64, aarch64), Apple macOS (aarch64,
+// x86_64), and Windows (x86_64, aarch64). Hand-written OS FFI ABI constants
+// are only verified on these targets; refuse untested OS/arch combinations at
+// build time (Chapter 1 trigger 6; bench-hashes #326).
 #[cfg(not(any(
     all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")),
     all(target_vendor = "apple", any(target_arch = "aarch64", target_arch = "x86_64")),
+    all(target_os = "windows", any(target_arch = "x86_64", target_arch = "aarch64")),
 )))]
-compile_error!("clocks supports only Linux (x86_64, aarch64) and Apple macOS (aarch64, x86_64); refusing untested OS/architecture at the FFI boundary (https://github.com/servil-software-factory/BLAKE3/issues/160)");
+compile_error!("clocks supports only Linux (x86_64, aarch64), Apple macOS (aarch64, x86_64), and Windows (x86_64, aarch64); refusing untested OS/architecture at the FFI boundary");
 
 pub mod child;
 pub mod energy;
@@ -101,6 +102,8 @@ pub mod threads;
 pub const WALL_CLOCK: &str = "CLOCK_UPTIME_RAW (mach_absolute_time; stops during sleep; the raw counter, no NTP)";
 #[cfg(target_os = "linux")]
 pub const WALL_CLOCK: &str = "CLOCK_MONOTONIC_RAW (stops during suspend; the raw counter, no NTP slew)";
+#[cfg(windows)]
+pub const WALL_CLOCK: &str = "QueryPerformanceCounter (monotonic hardware counter, no NTP slew)";
 
 /// A point on the wall clock: the raw counter's nanoseconds. Only
 /// differences are meaningful, and only within one boot.
@@ -189,6 +192,165 @@ fn raw_ns() -> u64 {
     const CLOCK_UPTIME_RAW: u32 = 8;
     // Sound: a plain libc call.
     unsafe { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
+}
+
+/// Raw monotonic wall clock on Windows via `QueryPerformanceCounter` +
+/// `QueryPerformanceFrequency` (10 MHz invariant TSC on modern Windows x64,
+/// immune to NTP wall-clock jumps, matching zooko/measure-clocks3).
+#[cfg(windows)]
+#[inline(always)]
+fn raw_ns() -> u64 {
+    use std::sync::OnceLock;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn QueryPerformanceFrequency(lp_frequency: *mut i64) -> i32;
+        fn QueryPerformanceCounter(lp_performance_count: *mut i64) -> i32;
+    }
+    static FREQ: OnceLock<u64> = OnceLock::new();
+    let freq = *FREQ.get_or_init(|| {
+        let mut f: i64 = 0;
+        // Sound: `f` is live writable stack storage.
+        let ok = unsafe { QueryPerformanceFrequency(&mut f) };
+        assert!(ok != 0 && f > 0, "QueryPerformanceFrequency failed");
+        f as u64
+    });
+    let mut ticks: i64 = 0;
+    // Sound: `ticks` is live writable stack storage.
+    let ok = unsafe { QueryPerformanceCounter(&mut ticks) };
+    assert!(ok != 0 && ticks >= 0, "QueryPerformanceCounter failed");
+    u64::try_from(u128::from(ticks as u64) * 1_000_000_000 / u128::from(freq)).expect("QPC nanoseconds fit in u64")
+}
+
+/// Decode a Windows `FILETIME` (`[dwLowDateTime, dwHighDateTime]`) as raw
+/// 100 ns ticks without scaling (safe for cumulative multi-CPU counters like
+/// `GetSystemTimes` even after decades of uptime on high-core servers).
+#[cfg(windows)]
+#[inline]
+pub(crate) fn win_filetime_ticks(ft: [u32; 2]) -> u64 {
+    (u64::from(ft[1]) << 32) | u64::from(ft[0])
+}
+
+/// Convert a Windows `FILETIME` (`[dwLowDateTime, dwHighDateTime]`, 100 ns ticks)
+/// representing a single-process elapsed duration into nanoseconds.
+#[cfg(windows)]
+#[inline]
+pub(crate) fn win_filetime_to_ns(ft: [u32; 2]) -> u64 {
+    win_filetime_ticks(ft).saturating_mul(100)
+}
+
+/// Whether this x86-64 CPU advertises hardware Invariant TSC (`CPUID
+/// 0x8000_0007.EDX` bit 8), guaranteeing that Windows `Query*CycleTime` ticks
+/// at a constant nominal frequency independent of turbo boost or throttling.
+#[cfg(windows)]
+fn has_invariant_tsc() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    {
+        let max_ext = core::arch::x86_64::__cpuid(0x8000_0000).eax;
+        max_ext >= 0x8000_0007 && (core::arch::x86_64::__cpuid(0x8000_0007).edx & (1 << 8)) != 0
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        false
+    }
+}
+
+/// Convert Windows `QueryThreadCycleTime` / `QueryProcessCycleTime` ticks to
+/// nanoseconds when hardware Invariant TSC guarantees a constant cycle-time
+/// rate independent of turbo boost or power states; returns `None` otherwise
+/// so callers fall back to `GetProcessTimes`.
+///
+/// Calibration runs multiple short trials against `QueryPerformanceCounter`
+/// and takes the minimum `dt / dc` ratio so scheduler preemption during one
+/// trial cannot bias the ratio.
+#[cfg(windows)]
+pub(crate) fn win_cycles_to_ns(cycles: u64) -> Option<u64> {
+    if !has_invariant_tsc() {
+        return None;
+    }
+    use core::ffi::c_void;
+    use std::sync::OnceLock;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentThread() -> *mut c_void;
+        fn QueryThreadCycleTime(h_thread: *mut c_void, cycle_time: *mut u64) -> i32;
+    }
+    static CAL: OnceLock<(u64, u64)> = OnceLock::new();
+    let (cal_cyc, cal_ns) = *CAL.get_or_init(|| {
+        let read_cyc = || {
+            let mut c: u64 = 0;
+            // Sound: `c` is live writable stack storage.
+            assert_ne!(unsafe { QueryThreadCycleTime(GetCurrentThread(), &mut c) }, 0, "QueryThreadCycleTime");
+            c
+        };
+        let mut best: Option<(u64, u64)> = None;
+        let mut x = 1u64;
+        for _ in 0..7 {
+            let t0 = raw_ns();
+            let c0 = read_cyc();
+            while raw_ns().saturating_sub(t0) < 3_000_000 {
+                x = std::hint::black_box(x.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1));
+            }
+            let c1 = read_cyc();
+            let t1 = raw_ns();
+            let dc = c1.saturating_sub(c0);
+            let dt = t1.saturating_sub(t0);
+            if dc > 0 && dt > 0 {
+                let better = match best {
+                    None => true,
+                    Some((best_dc, best_dt)) => u128::from(dt) * u128::from(best_dc) < u128::from(best_dt) * u128::from(dc),
+                };
+                if better {
+                    best = Some((dc, dt));
+                }
+            }
+        }
+        std::hint::black_box(x);
+        best.expect("Windows cycle calibration produced zero delta")
+    });
+    Some(u64::try_from(u128::from(cycles) * u128::from(cal_ns) / u128::from(cal_cyc)).expect("process CPU ns fits in u64"))
+}
+
+/// Current process total CPU time in nanoseconds: uses `QueryProcessCycleTime`
+/// on hardware Invariant-TSC x86-64 CPUs (sub-nanosecond resolution across all
+/// threads including exited threads, avoiding `GetProcessTimes`'s 15.6 ms
+/// scheduler-tick quantization), and falls back to `GetProcessTimes` otherwise.
+#[cfg(windows)]
+fn current_process_cpu_ns() -> u64 {
+    if has_invariant_tsc() {
+        use core::ffi::c_void;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetCurrentProcess() -> *mut c_void;
+            fn QueryProcessCycleTime(h_process: *mut c_void, cycle_time: *mut u64) -> i32;
+        }
+        let mut cycles: u64 = 0;
+        // Sound: `cycles` is live writable stack storage.
+        if unsafe { QueryProcessCycleTime(GetCurrentProcess(), &mut cycles) } != 0 {
+            if let Some(ns) = win_cycles_to_ns(cycles) {
+                return ns;
+            }
+        }
+    }
+    let [u, k] = current_process_times_ns();
+    u.saturating_add(k)
+}
+
+/// Current process `[user_ns, kernel_ns]` via `GetProcessTimes` (same 15.6 ms
+/// tick domain as `GetSystemTimes`, used by `load` over 1-second windows).
+#[cfg(windows)]
+pub(crate) fn current_process_times_ns() -> [u64; 2] {
+    use core::ffi::c_void;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut c_void;
+        fn GetProcessTimes(h_process: *mut c_void, lp_creation: *mut [u32; 2], lp_exit: *mut [u32; 2], lp_kernel: *mut [u32; 2], lp_user: *mut [u32; 2])
+            -> i32;
+    }
+    let (mut creation, mut exit, mut kernel, mut user) = ([0u32; 2], [0u32; 2], [0u32; 2], [0u32; 2]);
+    // Sound: all four out-pointers point to live writable `[u32; 2]` `FILETIME` storage.
+    let ok = unsafe { GetProcessTimes(GetCurrentProcess(), &mut creation, &mut exit, &mut kernel, &mut user) };
+    assert_ne!(ok, 0, "GetProcessTimes(GetCurrentProcess())");
+    [win_filetime_to_ns(user), win_filetime_to_ns(kernel)]
 }
 
 /// One core kind's share of a thread's counts: its cycles and
@@ -551,6 +713,7 @@ pub fn busy_work(ns: u64) {
 /// machine's busy time from other programs' with it (a launcher counts
 /// what it runs as its own).
 pub fn process_cpu_ns() -> u64 {
+    #[cfg(unix)]
     {
         #[repr(C)]
         struct Timespec {
@@ -572,9 +735,14 @@ pub fn process_cpu_ns() -> u64 {
         assert_eq!(unsafe { getrusage(RUSAGE_CHILDREN, children.as_mut_ptr()) }, 0, "getrusage(RUSAGE_CHILDREN)");
         timespec_ns(ts.tv_sec, ts.tv_nsec) + child::rusage_cpu_ns(&children) + child::running_cpu_ns()
     }
+    #[cfg(windows)]
+    {
+        current_process_cpu_ns() + child::completed_and_running_cpu_ns()
+    }
 }
 
 /// A timespec as nanoseconds.
+#[cfg_attr(windows, allow(dead_code))]
 fn timespec_ns(sec: i64, nsec: i64) -> u64 {
     sec as u64 * 1_000_000_000 + nsec as u64
 }
@@ -875,6 +1043,22 @@ mod tests {
             })
             .join()
             .unwrap();
+        }
+
+        /// On Windows the wall clock is `QueryPerformanceCounter`, agreeing
+        /// with `std::time::Instant` over a 10 ms interval (matching the
+        /// calibration check in zooko/measure-clocks3).
+        #[test]
+        #[cfg(windows)]
+        fn on_windows_qpc_agrees_with_instant_and_is_monotonic() {
+            let inst = std::time::Instant::now();
+            let start = now();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            let qpc_ns = since_ns(start);
+            let inst_ns = u64::try_from(inst.elapsed().as_nanos()).unwrap();
+            assert!(qpc_ns >= 8_000_000, "QPC measured too little elapsed time: {qpc_ns} ns");
+            let diff = qpc_ns.abs_diff(inst_ns);
+            assert!(diff < 1_000_000, "QPC ({qpc_ns} ns) disagreed with Instant ({inst_ns} ns) by {diff} ns");
         }
 
         #[test]

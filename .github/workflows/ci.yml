@@ -7,9 +7,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The platforms bench-hashes supports (README; Windows is not, since
-        # blake3-servil 0.8).
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        # The platforms bench-hashes supports (README).
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     # Fat-LTO release nextest builds on hosted macos-latest take 31-38 min
     # since verified-garbage joined the contender set.
@@ -28,8 +27,10 @@ jobs:
           name: pinned-run-check-${{ matrix.os }}
           path: ${{ runner.temp }}/pinned-run-check/
       - name: Install Rust 1.99.1
+        shell: bash
         run: sh tools/ci-rust.sh
       - name: Install hash-verified cargo-nextest 0.9.152
+        shell: bash
         run: sh tools/ci-nextest.sh
       - run: cargo build --release --locked
       # Each test in its own process (AGENTS: "Tests run under nextest").

@@ -1495,6 +1495,7 @@ fn layouts(
 /// arguments (one a line, `args.txt`) and its environment (`env`'s
 /// lines, `env.txt`) beside itself, then links with the C compiler on
 /// PATH as rustc would have.
+#[cfg(unix)]
 fn keeping_cc(dir: &Path) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
     std::fs::create_dir_all(dir).unwrap();
@@ -1506,6 +1507,11 @@ fn keeping_cc(dir: &Path) -> PathBuf {
     .unwrap();
     std::fs::set_permissions(&cc, std::fs::Permissions::from_mode(0o755)).unwrap();
     cc
+}
+
+#[cfg(not(unix))]
+fn keeping_cc(_dir: &Path) -> PathBuf {
+    panic!("check relinks each side with a function order, on Linux and macOS only")
 }
 
 /// What the last kept link left in `deps`, removed: the directories of
@@ -1745,6 +1751,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_probe_compares_accepted_pairs_and_preserves_the_child_status() {
         use std::os::unix::fs::PermissionsExt;
@@ -2427,59 +2434,62 @@ mod tests {
             "sme2_hash16_chunks_512"
         ));
 
-        // Real compiled fixtures: rodata literal alone must fail, real function must pass.
-        let dir = std::env::temp_dir().join(format!("bench-check-sme2-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        // Real compiled fixtures via Unix `cc` + `nm`: rodata literal alone must fail, real function must pass.
+        #[cfg(unix)]
+        {
+            let dir = std::env::temp_dir().join(format!("bench-check-sme2-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
 
-        let data_c = dir.join("data_only.c");
-        let data_exe = dir.join("data_only");
-        std::fs::write(
-            &data_c,
-            "const char msg[] = \"blake3_servil_sme2_hash16_chunks_512\";\n\
+            let data_c = dir.join("data_only.c");
+            let data_exe = dir.join("data_only");
+            std::fs::write(
+                &data_c,
+                "const char msg[] = \"blake3_servil_sme2_hash16_chunks_512\";\n\
              int main(void) { return msg[0] == 0; }\n",
-        )
-        .unwrap();
-        let status = std::process::Command::new("cc")
-            .args(["-O0", "-o"])
-            .arg(&data_exe)
-            .arg(&data_c)
-            .status()
-            .expect("cc runs");
-        assert!(status.success(), "cc failed on data_only.c");
-        let raw = std::fs::read(&data_exe).unwrap();
-        let needle = b"sme2_hash16_chunks_512";
-        assert!(
-            raw.windows(needle.len()).any(|w| w == needle),
-            "fixture must carry the name in raw executable bytes"
-        );
-        let data_nm = super::nm_output(&data_exe);
-        assert!(
-            !super::has_defined_text_symbol(&data_nm, "sme2_hash16_chunks_512"),
-            "data-only literal must not satisfy the defined-text-symbol check"
-        );
+            )
+            .unwrap();
+            let status = std::process::Command::new("cc")
+                .args(["-O0", "-o"])
+                .arg(&data_exe)
+                .arg(&data_c)
+                .status()
+                .expect("cc runs");
+            assert!(status.success(), "cc failed on data_only.c");
+            let raw = std::fs::read(&data_exe).unwrap();
+            let needle = b"sme2_hash16_chunks_512";
+            assert!(
+                raw.windows(needle.len()).any(|w| w == needle),
+                "fixture must carry the name in raw executable bytes"
+            );
+            let data_nm = super::nm_output(&data_exe);
+            assert!(
+                !super::has_defined_text_symbol(&data_nm, "sme2_hash16_chunks_512"),
+                "data-only literal must not satisfy the defined-text-symbol check"
+            );
 
-        let fn_c = dir.join("real_fn.c");
-        let fn_exe = dir.join("real_fn");
-        std::fs::write(
-            &fn_c,
-            "int blake3_servil_sme2_hash16_chunks_512(void) { return 42; }\n\
+            let fn_c = dir.join("real_fn.c");
+            let fn_exe = dir.join("real_fn");
+            std::fs::write(
+                &fn_c,
+                "int blake3_servil_sme2_hash16_chunks_512(void) { return 42; }\n\
              int main(void) { return blake3_servil_sme2_hash16_chunks_512() == 0; }\n",
-        )
-        .unwrap();
-        let status = std::process::Command::new("cc")
-            .args(["-O0", "-o"])
-            .arg(&fn_exe)
-            .arg(&fn_c)
-            .status()
-            .expect("cc runs");
-        assert!(status.success(), "cc failed on real_fn.c");
-        let fn_nm = super::nm_output(&fn_exe);
-        assert!(
-            super::has_defined_text_symbol(&fn_nm, "sme2_hash16_chunks_512"),
-            "real defined function must satisfy the check"
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
+            )
+            .unwrap();
+            let status = std::process::Command::new("cc")
+                .args(["-O0", "-o"])
+                .arg(&fn_exe)
+                .arg(&fn_c)
+                .status()
+                .expect("cc runs");
+            assert!(status.success(), "cc failed on real_fn.c");
+            let fn_nm = super::nm_output(&fn_exe);
+            assert!(
+                super::has_defined_text_symbol(&fn_nm, "sme2_hash16_chunks_512"),
+                "real defined function must satisfy the check"
+            );
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
     }
 
     /// Realized-layout verification passes when functions moved relative to each

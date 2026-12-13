@@ -40,12 +40,14 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
+#[cfg(unix)]
 #[repr(C)]
 struct Timespec {
     sec: i64,
     nsec: i64,
 }
 
+#[cfg(unix)]
 unsafe extern "C" {
     fn clock_gettime(clock_id: i32, tp: *mut Timespec) -> i32;
 }
@@ -56,6 +58,7 @@ unsafe extern "C" {
     fn mach_absolute_time() -> u64;
 }
 
+#[cfg(unix)]
 fn gettime(clock: i32) -> u64 {
     let mut ts = Timespec { sec: 0, nsec: 0 };
     // Sound: clock_gettime writes the timespec it is given.
@@ -66,19 +69,23 @@ fn gettime(clock: i32) -> u64 {
 
 #[cfg(target_vendor = "apple")]
 const CLOCKS: &[(&str, i32)] = &[("REALTIME", 0), ("MONOTONIC", 6), ("MONOTONIC_RAW", 4), ("UPTIME_RAW", 8), ("THREAD_CPUTIME", 16)];
-#[cfg(not(target_vendor = "apple"))]
+#[cfg(all(unix, not(target_vendor = "apple")))]
 const CLOCKS: &[(&str, i32)] = &[("REALTIME", 0), ("MONOTONIC", 1), ("MONOTONIC_RAW", 4), ("THREAD_CPUTIME", 3)];
 
 /// The raw counter, the reference every other clock is held against:
-/// MONOTONIC_RAW on Linux, UPTIME_RAW on Darwin (clocks::now reads these).
+/// MONOTONIC_RAW on Linux, UPTIME_RAW on Darwin, QPC on Windows.
 fn raw_ns() -> u64 {
     #[cfg(target_vendor = "apple")]
     {
         unsafe { clock_gettime_nsec_np(8) }
     }
-    #[cfg(not(target_vendor = "apple"))]
+    #[cfg(all(unix, not(target_vendor = "apple")))]
     {
         gettime(4)
+    }
+    #[cfg(windows)]
+    {
+        clocks::load::now_ns()
     }
 }
 
@@ -131,9 +138,12 @@ fn clocks() -> Vec<Clock> {
         scale: 1.0,
         raw: cfg!(target_vendor = "apple"),
     }];
+    #[cfg(unix)]
     for &(name, id) in CLOCKS {
         v.push(Clock { name, read: Box::new(move || gettime(id)), scale: 1.0, raw: name.ends_with("_RAW") });
     }
+    #[cfg(windows)]
+    v.push(Clock { name: "QPC", read: Box::new(raw_ns), scale: 1.0, raw: true });
     #[cfg(target_vendor = "apple")]
     {
         let ticks_per_ns = {
@@ -305,7 +315,13 @@ fn main() {
         std::env::consts::OS,
         std::env::consts::ARCH,
         std::thread::available_parallelism().map_or(0, |n| n.get()),
-        if cfg!(target_vendor = "apple") { "CLOCK_UPTIME_RAW" } else { "CLOCK_MONOTONIC_RAW" }
+        if cfg!(target_vendor = "apple") {
+            "CLOCK_UPTIME_RAW"
+        } else if cfg!(windows) {
+            "QueryPerformanceCounter"
+        } else {
+            "CLOCK_MONOTONIC_RAW"
+        }
     );
     println!();
     println!("{:<20} {:>8} {:>8} {:>10} {:>14}   {:<}", "clock", "read ns", "step ns", "slew ppm", "offset ms", "note");

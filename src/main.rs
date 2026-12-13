@@ -7177,9 +7177,63 @@ impl Power {
     fn read() -> Option<Power> {
         if cfg!(target_os = "macos") {
             Self::read_macos()
+        } else if cfg!(windows) {
+            Self::read_windows()
         } else {
             Self::read_linux()
         }
+    }
+
+    #[cfg(windows)]
+    fn read_windows() -> Option<Power> {
+        #[repr(C)]
+        struct SystemPowerStatus {
+            ac_line_status: u8,
+            battery_flag: u8,
+            battery_life_percent: u8,
+            system_status_flag: u8,
+            battery_life_time: u32,
+            battery_full_life_time: u32,
+        }
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetSystemPowerStatus(lp_status: *mut SystemPowerStatus) -> i32;
+        }
+        let mut st = SystemPowerStatus {
+            ac_line_status: 255,
+            battery_flag: 255,
+            battery_life_percent: 255,
+            system_status_flag: 0,
+            battery_life_time: u32::MAX,
+            battery_full_life_time: u32::MAX,
+        };
+        // Sound: `st` is live writable `SYSTEM_POWER_STATUS` stack storage.
+        if unsafe { GetSystemPowerStatus(&mut st) } == 0 || st.ac_line_status == 255 {
+            return None;
+        }
+        let on_battery = st.ac_line_status == 0;
+        let no_battery = st.battery_flag != 255 && (st.battery_flag & 128) != 0;
+        let low_power = (st.system_status_flag & 1) != 0;
+        let battery_percent =
+            (st.battery_life_percent <= 100).then(|| u64::from(st.battery_life_percent));
+        let mut modes = Vec::new();
+        if no_battery {
+            modes.push("no battery");
+        }
+        if low_power {
+            modes.push("Energy Saver");
+        }
+        Some(Power {
+            on_battery,
+            battery_percent,
+            mode: (!modes.is_empty()).then(|| modes.join(", ")),
+            low_power,
+        })
+    }
+
+    #[cfg(not(windows))]
+    fn read_windows() -> Option<Power> {
+        None
     }
 
     fn read_macos() -> Option<Power> {
@@ -7761,6 +7815,73 @@ fn available_cpus() -> usize {
         .unwrap_or(0)
 }
 
+#[cfg(all(windows, target_arch = "x86_64"))]
+fn windows_cpu_brand() -> Option<String> {
+    let max_ext = core::arch::x86_64::__cpuid(0x8000_0000).eax;
+    if max_ext < 0x8000_0004 {
+        return None;
+    }
+    let mut bytes = [0u8; 48];
+    for (idx, leaf) in [0x8000_0002u32, 0x8000_0003, 0x8000_0004]
+        .into_iter()
+        .enumerate()
+    {
+        let r = core::arch::x86_64::__cpuid(leaf);
+        let base = idx * 16;
+        bytes[base..base + 4].copy_from_slice(&r.eax.to_le_bytes());
+        bytes[base + 4..base + 8].copy_from_slice(&r.ebx.to_le_bytes());
+        bytes[base + 8..base + 12].copy_from_slice(&r.ecx.to_le_bytes());
+        bytes[base + 12..base + 16].copy_from_slice(&r.edx.to_le_bytes());
+    }
+    let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
+    let brand = String::from_utf8_lossy(&bytes[..end]).trim().to_owned();
+    (!brand.is_empty()).then_some(brand)
+}
+
+#[cfg(not(all(windows, target_arch = "x86_64")))]
+fn windows_cpu_brand() -> Option<String> {
+    None
+}
+
+#[cfg(windows)]
+fn windows_os_release() -> Option<String> {
+    #[repr(C)]
+    struct OsVersionInfoW {
+        os_version_info_size: u32,
+        major: u32,
+        minor: u32,
+        build: u32,
+        platform_id: u32,
+        csd_version: [u16; 128],
+    }
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn RtlGetVersion(lp_version_information: *mut OsVersionInfoW) -> i32;
+    }
+    let mut info = OsVersionInfoW {
+        os_version_info_size: core::mem::size_of::<OsVersionInfoW>() as u32,
+        major: 0,
+        minor: 0,
+        build: 0,
+        platform_id: 0,
+        csd_version: [0u16; 128],
+    };
+    // Sound: `info` is live writable `OSVERSIONINFOW` with matching `os_version_info_size`.
+    if unsafe { RtlGetVersion(&mut info) } != 0 || info.major == 0 {
+        return None;
+    }
+    if info.major == 10 && info.build >= 22000 {
+        Some(format!("11-{}", info.build))
+    } else {
+        Some(format!("{}.{}.{}", info.major, info.minor, info.build))
+    }
+}
+
+#[cfg(not(windows))]
+fn windows_os_release() -> Option<String> {
+    None
+}
+
 fn host_cpu_and_kernel() -> (String, usize, String) {
     // Read CPU brand, logical CPU count, and kernel version directly from the
     // OS (avoiding process-table scans that shift heap addresses, #65).
@@ -7771,6 +7892,11 @@ fn host_cpu_and_kernel() -> (String, usize, String) {
             .and_then(|s| s.parse::<usize>().ok())
             .unwrap_or_else(available_cpus);
         let kernel = sysctl_value("kern.osrelease").unwrap_or_else(|| "unreported".to_owned());
+        (brand, count, kernel)
+    } else if cfg!(windows) {
+        let brand = windows_cpu_brand().unwrap_or_else(|| std::env::consts::ARCH.to_owned());
+        let count = available_cpus();
+        let kernel = windows_os_release().unwrap_or_else(|| "unreported".to_owned());
         (brand, count, kernel)
     } else {
         let (brand, count) = fs::read_to_string("/proc/cpuinfo")
@@ -8275,6 +8401,31 @@ fn cpu_identity() -> String {
                 parts.push(format!("{key}: {value}"));
             }
         }
+    }
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    {
+        if let Some(brand) = windows_cpu_brand() {
+            parts.push(format!("model name: {brand}"));
+        }
+        let sig = core::arch::x86_64::__cpuid(1).eax;
+        let stepping = sig & 0xf;
+        let base_model = (sig >> 4) & 0xf;
+        let base_family = (sig >> 8) & 0xf;
+        let ext_model = (sig >> 16) & 0xf;
+        let ext_family = (sig >> 20) & 0xff;
+        let family = if base_family == 0xf {
+            base_family + ext_family
+        } else {
+            base_family
+        };
+        let model = if base_family == 0x6 || base_family == 0xf {
+            (ext_model << 4) | base_model
+        } else {
+            base_model
+        };
+        parts.push(format!(
+            "cpuid: family {family} model {model} stepping {stepping}"
+        ));
     }
     parts.join(" · ")
 }
@@ -9944,7 +10095,7 @@ mod correctness_tests {
             .err()
             .expect("partial apply must report failure");
         assert!(
-            err.contains("state2/disable"),
+            err.replace('\\', "/").contains("state2/disable"),
             "error names failed file: {err}"
         );
         assert_eq!(read(1), "0", "state1 rolled back after state2 failed");
@@ -9961,7 +10112,7 @@ mod correctness_tests {
         fs::create_dir(state(1)).unwrap();
         let err = guard.restore().expect_err("failed restore must be visible");
         assert!(
-            err.contains("state1/disable"),
+            err.replace('\\', "/").contains("state1/disable"),
             "error names failed restore: {err}"
         );
         assert_eq!(

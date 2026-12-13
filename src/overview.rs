@@ -1304,7 +1304,7 @@ pub fn rows(results: &Path, base: &Path) -> Vec<Row> {
                 .unwrap_or(dir)
                 .to_str()
                 .expect("a path in UTF-8")
-                .to_owned();
+                .replace('\\', "/");
             row(dir, link)
         })
         .collect();
@@ -1348,7 +1348,7 @@ pub fn refresh(directory: &Path) {
                     .unwrap_or(dir)
                     .to_str()
                     .expect("a path in UTF-8")
-                    .to_owned(),
+                    .replace('\\', "/"),
             )
         })
         .collect();

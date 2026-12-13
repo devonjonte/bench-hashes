@@ -76,9 +76,9 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-/// Whether this platform's load is measured: Linux and macOS (the
+/// Whether this platform's load is measured: Linux, macOS, and Windows (the
 /// module's doc, "Where"). Elsewhere [`windows`] is always empty.
-pub const MEASURED: bool = cfg!(any(target_os = "linux", target_vendor = "apple"));
+pub const MEASURED: bool = cfg!(any(target_os = "linux", target_vendor = "apple", target_os = "windows"));
 
 /// A window's least length: a reading ends it once this much wall time
 /// has passed since the one before.
@@ -159,7 +159,14 @@ fn own_times_ns() -> [u64; 2] {
     own
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn own_times_ns() -> [u64; 2] {
+    let [u, k] = crate::current_process_times_ns();
+    let [cu, ck] = crate::child::completed_and_running_times_ns();
+    [u + cu, k + ck]
+}
+
+#[cfg(not(any(unix, windows)))]
 fn own_times_ns() -> [u64; 2] {
     [0, 0]
 }
@@ -279,7 +286,7 @@ pub fn windows() -> Vec<Window> {
 
 /// Observe one load window of length `ns` directly (using the same rule
 /// as the background windows), or `None` when the OS cannot supply readings.
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub fn observe_over(ns: u64) -> Option<Window> {
     let before = Reading::take()?;
     std::thread::sleep(std::time::Duration::from_nanos(ns));
@@ -287,7 +294,7 @@ pub fn observe_over(ns: u64) -> Option<Window> {
     Some(between(before, after))
 }
 
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 pub fn observe_over(_ns: u64) -> Option<Window> {
     None
 }
@@ -393,7 +400,7 @@ pub fn wait_until_quiet() -> Result<(), String> {
 /// The tests that use this process's windows (they tick, read, or run a
 /// child, whose watcher ticks) take turns: the tests run on many threads,
 /// and one's windows are another's.
-#[cfg(all(test, unix))]
+#[cfg(test)]
 pub(crate) fn exclusive() -> std::sync::MutexGuard<'static, ()> {
     static TURN: Mutex<()> = Mutex::new(());
     TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -697,7 +704,120 @@ mod imp {
     }
 }
 
-#[cfg(not(any(target_os = "linux", target_vendor = "apple")))]
+#[cfg(windows)]
+mod imp {
+    /// Whole-machine cumulative idle, kernel (includes idle), and user times
+    /// across all active processor groups, kept in raw 100 ns `FILETIME` ticks
+    /// so high-core machines never overflow `u64` nanoseconds on multi-year uptime.
+    #[derive(Clone, Copy)]
+    pub struct CpuTimes {
+        idle_ticks: u64,
+        kernel_ticks: u64,
+        user_ticks: u64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct SystemProcessorPerformanceInformation {
+        idle_time: i64,
+        kernel_time: i64,
+        user_time: i64,
+        dpc_time: i64,
+        interrupt_time: i64,
+        interrupt_count: u32,
+        _pad: u32,
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetActiveProcessorGroupCount() -> u16;
+        fn GetActiveProcessorCount(group_number: u16) -> u32;
+        fn GetSystemTimes(lp_idle: *mut [u32; 2], lp_kernel: *mut [u32; 2], lp_user: *mut [u32; 2]) -> i32;
+    }
+
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn NtQuerySystemInformationEx(
+            system_information_class: u32,
+            input_buffer: *const core::ffi::c_void,
+            input_buffer_length: u32,
+            system_information: *mut core::ffi::c_void,
+            system_information_length: u32,
+            return_length: *mut u32,
+        ) -> i32;
+    }
+
+    pub fn read() -> Option<CpuTimes> {
+        // Sound: plain Win32 query returning active processor group count.
+        let groups = unsafe { GetActiveProcessorGroupCount() };
+        if groups <= 1 {
+            let (mut idle, mut kernel, mut user) = ([0u32; 2], [0u32; 2], [0u32; 2]);
+            // Sound: all three pointers target live writable `[u32; 2]` `FILETIME` storage.
+            let ok = unsafe { GetSystemTimes(&mut idle, &mut kernel, &mut user) };
+            return (ok != 0).then(|| CpuTimes {
+                idle_ticks: crate::win_filetime_ticks(idle),
+                kernel_ticks: crate::win_filetime_ticks(kernel),
+                user_ticks: crate::win_filetime_ticks(user),
+            });
+        }
+        // Multi-group Windows (>64 logical CPUs): `GetSystemTimes` only reports
+        // the calling thread's group, so sum every active group explicitly via
+        // `NtQuerySystemInformationEx(SystemProcessorPerformanceInformation = 8)`
+        // and fail closed (`None`) if any group query fails.
+        const SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION: u32 = 8;
+        let mut idle_ticks = 0u64;
+        let mut kernel_ticks = 0u64;
+        let mut user_ticks = 0u64;
+        for group in 0..groups {
+            // Sound: `group < groups` is a valid active processor group index.
+            let cpus = unsafe { GetActiveProcessorCount(group) } as usize;
+            if cpus == 0 {
+                return None;
+            }
+            let mut entries = vec![SystemProcessorPerformanceInformation::default(); cpus];
+            let byte_len = u32::try_from(entries.len().checked_mul(core::mem::size_of::<SystemProcessorPerformanceInformation>())?).ok()?;
+            let mut ret_len = 0u32;
+            // Sound: `&group` is a valid `u16` group index, `entries` has `byte_len` writable bytes, and `ret_len` is writable.
+            let status = unsafe {
+                NtQuerySystemInformationEx(
+                    SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION,
+                    (&group as *const u16).cast(),
+                    core::mem::size_of::<u16>() as u32,
+                    entries.as_mut_ptr().cast(),
+                    byte_len,
+                    &mut ret_len,
+                )
+            };
+            if status != 0 || (ret_len as usize) < entries.len() * core::mem::size_of::<SystemProcessorPerformanceInformation>() {
+                return None;
+            }
+            for e in &entries {
+                idle_ticks = idle_ticks.wrapping_add(e.idle_time.max(0) as u64);
+                kernel_ticks = kernel_ticks.wrapping_add(e.kernel_time.max(0) as u64);
+                user_ticks = user_ticks.wrapping_add(e.user_time.max(0) as u64);
+            }
+        }
+        Some(CpuTimes { idle_ticks, kernel_ticks, user_ticks })
+    }
+
+    /// Other programs' CPU time between two readings, in ns: on Windows
+    /// `kernel` includes `idle`, so total machine busy time is
+    /// `(Δkernel - Δidle) + Δuser`, minus this process's own `[user, kernel]`.
+    pub fn other_and_steal_ns(from: CpuTimes, to: CpuTimes, own: [u64; 2]) -> (u64, u64) {
+        let d_idle = to.idle_ticks.wrapping_sub(from.idle_ticks);
+        let d_kernel = to.kernel_ticks.wrapping_sub(from.kernel_ticks);
+        let d_user = to.user_ticks.wrapping_sub(from.user_ticks);
+        let busy_ticks = d_kernel.saturating_sub(d_idle).saturating_add(d_user);
+        let busy_ns = u64::try_from(u128::from(busy_ticks) * 100).unwrap_or(u64::MAX);
+        (busy_ns.saturating_sub(own[0].saturating_add(own[1])), 0)
+    }
+
+    pub fn busiest(_: u64) -> String {
+        String::new()
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_vendor = "apple", target_os = "windows")))]
 mod imp {
     #[derive(Clone, Copy)]
     pub struct CpuTimes;

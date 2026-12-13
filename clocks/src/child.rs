@@ -70,6 +70,7 @@ pub enum Ended {
 
 impl Ended {
     /// From the status `wait4` reports.
+    #[cfg(unix)]
     pub(crate) fn of(status: i32) -> Ended {
         match status & 0x7f {
             0 => Ended::Exit((status >> 8) & 0xff),
@@ -378,6 +379,202 @@ mod imp {
     }
 }
 
+#[cfg(windows)]
+mod imp {
+    use super::{Ended, Run};
+    use core::ffi::c_void;
+    use std::os::windows::io::AsRawHandle;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Mutex;
+
+    /// Serializes access to the currently running child's Win32 `HANDLE` and
+    /// accumulated totals of completed children (`RUSAGE_CHILDREN` equivalent)
+    /// so no concurrent reader can query a closed/recycled handle or observe a
+    /// torn transition between `running` and `completed_*`.
+    struct ChildAccounting {
+        running: Option<usize>,
+        completed_user_ns: u64,
+        completed_kernel_ns: u64,
+        completed_cycle_cpu_ns: u64,
+    }
+
+    static CHILD_STATE: Mutex<ChildAccounting> =
+        Mutex::new(ChildAccounting { running: None, completed_user_ns: 0, completed_kernel_ns: 0, completed_cycle_cpu_ns: 0 });
+
+    /// RAII guard ensuring `CHILD_STATE.running` is cleared before `child`
+    /// drops and closes its Win32 `HANDLE`, even on panic.
+    struct RunningHandleGuard;
+    impl RunningHandleGuard {
+        fn register(raw_handle: usize) -> Self {
+            let mut st = CHILD_STATE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            assert!(st.running.is_none(), "clocks::child::run runs one child at a time");
+            st.running = Some(raw_handle);
+            Self
+        }
+        fn finish_and_disarm(self, times: Option<[u64; 2]>, cycle_cpu_ns: Option<u64>) {
+            let mut st = CHILD_STATE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some([u, k]) = times {
+                st.completed_user_ns = st.completed_user_ns.saturating_add(u);
+                st.completed_kernel_ns = st.completed_kernel_ns.saturating_add(k);
+            }
+            if let Some(c) = cycle_cpu_ns {
+                st.completed_cycle_cpu_ns = st.completed_cycle_cpu_ns.saturating_add(c);
+            }
+            st.running = None;
+            core::mem::forget(self);
+        }
+    }
+    impl Drop for RunningHandleGuard {
+        fn drop(&mut self) {
+            let mut st = CHILD_STATE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            st.running = None;
+        }
+    }
+
+    #[repr(C)]
+    struct ProcessMemoryCounters {
+        cb: u32,
+        page_fault_count: u32,
+        peak_working_set_size: usize,
+        working_set_size: usize,
+        quota_peak_paged_pool_usage: usize,
+        quota_paged_pool_usage: usize,
+        quota_peak_non_paged_pool_usage: usize,
+        quota_non_paged_pool_usage: usize,
+        pagefile_usage: usize,
+        peak_pagefile_usage: usize,
+    }
+
+    #[repr(C)]
+    struct IoCounters {
+        read_operation_count: u64,
+        write_operation_count: u64,
+        other_operation_count: u64,
+        read_transfer_count: u64,
+        write_transfer_count: u64,
+        other_transfer_count: u64,
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetProcessTimes(h_process: *mut c_void, lp_creation: *mut [u32; 2], lp_exit: *mut [u32; 2], lp_kernel: *mut [u32; 2], lp_user: *mut [u32; 2])
+            -> i32;
+        fn QueryProcessCycleTime(h_process: *mut c_void, cycle_time: *mut u64) -> i32;
+        fn K32GetProcessMemoryInfo(process: *mut c_void, ppsmem_counters: *mut ProcessMemoryCounters, cb: u32) -> i32;
+        fn GetProcessIoCounters(h_process: *mut c_void, lp_io_counters: *mut IoCounters) -> i32;
+    }
+
+    fn handle_times_ns(handle: *mut c_void) -> Option<[u64; 2]> {
+        if handle.is_null() {
+            return None;
+        }
+        let (mut creation, mut exit, mut kernel, mut user) = ([0u32; 2], [0u32; 2], [0u32; 2], [0u32; 2]);
+        // Sound: `handle` is an open process handle and all out-pointers target live stack storage.
+        let ok = unsafe { GetProcessTimes(handle, &mut creation, &mut exit, &mut kernel, &mut user) };
+        (ok != 0).then(|| [crate::win_filetime_to_ns(user), crate::win_filetime_to_ns(kernel)])
+    }
+
+    fn handle_cycle_cpu_ns(handle: *mut c_void) -> Option<u64> {
+        if handle.is_null() {
+            return None;
+        }
+        let mut cycles: u64 = 0;
+        // Sound: `handle` is an open process handle and `cycles` is live writable stack storage.
+        let ok = unsafe { QueryProcessCycleTime(handle, &mut cycles) };
+        (ok != 0).then(|| crate::win_cycles_to_ns(cycles)).flatten()
+    }
+
+    pub fn completed_and_running_times_ns() -> [u64; 2] {
+        let st = CHILD_STATE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let running = st.running.and_then(|h| handle_times_ns(h as *mut c_void)).unwrap_or([0, 0]);
+        [st.completed_user_ns.saturating_add(running[0]), st.completed_kernel_ns.saturating_add(running[1])]
+    }
+
+    pub fn completed_and_running_cpu_ns() -> u64 {
+        let st = CHILD_STATE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let running = st
+            .running
+            .and_then(|h| {
+                let h = h as *mut c_void;
+                handle_cycle_cpu_ns(h).or_else(|| handle_times_ns(h).map(|[u, k]| u.saturating_add(k)))
+            })
+            .unwrap_or(0);
+        st.completed_cycle_cpu_ns.saturating_add(running)
+    }
+
+    pub fn finish(mut child: std::process::Child, started: crate::Stamp, started_ns: u64) -> Run {
+        let guard = RunningHandleGuard::register(child.as_raw_handle() as usize);
+        let done = AtomicBool::new(false);
+        let (status, wall_ns) = std::thread::scope(|scope| {
+            let watcher = scope.spawn(|| {
+                while !done.load(Ordering::SeqCst) {
+                    std::thread::park_timeout(std::time::Duration::from_nanos(crate::load::until_due_ns().max(1_000_000)));
+                    if !done.load(Ordering::SeqCst) {
+                        crate::load::tick();
+                    }
+                }
+            });
+            let status = child.wait().expect("wait for child");
+            let wall_ns = crate::since_ns(started);
+            done.store(true, Ordering::SeqCst);
+            watcher.thread().unpark();
+            watcher.join().expect("the load watcher");
+            (status, wall_ns)
+        });
+
+        let handle = child.as_raw_handle() as *mut c_void;
+        let times = handle_times_ns(handle);
+        let cpu_ns = handle_cycle_cpu_ns(handle).or_else(|| times.map(|[u, k]| u.saturating_add(k)));
+        guard.finish_and_disarm(times, cpu_ns);
+
+        let mut mem = ProcessMemoryCounters {
+            cb: core::mem::size_of::<ProcessMemoryCounters>() as u32,
+            page_fault_count: 0,
+            peak_working_set_size: 0,
+            working_set_size: 0,
+            quota_peak_paged_pool_usage: 0,
+            quota_paged_pool_usage: 0,
+            quota_peak_non_paged_pool_usage: 0,
+            quota_non_paged_pool_usage: 0,
+            pagefile_usage: 0,
+            peak_pagefile_usage: 0,
+        };
+        // Sound: `handle` is still open until `child` drops, and `mem.cb` equals `size_of::<ProcessMemoryCounters>()`.
+        let max_rss_bytes = (unsafe { K32GetProcessMemoryInfo(handle, &mut mem, mem.cb) } != 0).then_some(mem.peak_working_set_size as u64);
+        let mut io = IoCounters {
+            read_operation_count: 0,
+            write_operation_count: 0,
+            other_operation_count: 0,
+            read_transfer_count: 0,
+            write_transfer_count: 0,
+            other_transfer_count: 0,
+        };
+        // Sound: `handle` is still open until `child` drops, and `io` is live writable stack storage.
+        let storage_read_bytes = (unsafe { GetProcessIoCounters(handle, &mut io) } != 0).then_some(io.read_transfer_count);
+
+        Run {
+            started_ns,
+            wall_ns,
+            ended: Ended::Exit(status.code().unwrap_or(-1)),
+            cpu_ns,
+            max_rss_bytes,
+            storage_read_bytes,
+            major_faults: None,
+            counts: None,
+        }
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn completed_and_running_times_ns() -> [u64; 2] {
+    imp::completed_and_running_times_ns()
+}
+
+#[cfg(windows)]
+pub(crate) fn completed_and_running_cpu_ns() -> u64 {
+    imp::completed_and_running_cpu_ns()
+}
+
 /// The tests start processes (Unix only).
 #[cfg(all(test, unix))]
 mod tests {
@@ -594,5 +791,27 @@ mod tests {
             // And by no more than this process's own work around it: a second.
             assert!(after - before < child.cpu_ns.unwrap() + 1_000_000_000, "{before} {after} {child:?}");
         }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod win_tests {
+    use super::*;
+
+    #[test]
+    fn windows_child_run_records_wall_cpu_rss_and_exit_status() {
+        let _one = crate::load::exclusive();
+        let before_cpu = crate::process_cpu_ns();
+        let ok_run = run(std::process::Command::new("cmd").args(["/c", "echo hi"]).stdout(std::process::Stdio::null()));
+        let after_cpu = crate::process_cpu_ns();
+        assert!(ok_run.success(), "{ok_run:?}");
+        assert!(ok_run.wall_ns > 0, "{ok_run:?}");
+        assert!(ok_run.cpu_ns.unwrap_or(0) > 0, "child cpu_ns should be nonzero: {ok_run:?}");
+        assert!(ok_run.max_rss_bytes.unwrap_or(0) > 0, "child max_rss_bytes should be nonzero: {ok_run:?}");
+        assert!(after_cpu - before_cpu >= ok_run.cpu_ns.unwrap(), "process_cpu_ns must include completed child CPU time");
+
+        let fail_run = run(std::process::Command::new("cmd").args(["/c", "exit 7"]).stdout(std::process::Stdio::null()));
+        assert_eq!(fail_run.ended, Ended::Exit(7));
+        assert!(!fail_run.success());
     }
 }
