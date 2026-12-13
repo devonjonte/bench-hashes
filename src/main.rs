@@ -2874,11 +2874,31 @@ fn sizes_context(
 }
 
 /// The cache file for a context: in $XDG_CACHE_HOME/bench-hashes, or
-/// ~/.cache/bench-hashes; None where neither is set.
+/// ~/.cache/bench-hashes (on Windows, falling back to %LOCALAPPDATA% or
+/// %USERPROFILE%\.cache); None where none of those is set.
 fn sizes_cache_path(context: &[(String, String)]) -> Option<std::path::PathBuf> {
     let dir = std::env::var_os("XDG_CACHE_HOME")
+        .filter(|v| !v.is_empty())
         .map(std::path::PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache")))?;
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|v| !v.is_empty())
+                .map(|h| std::path::PathBuf::from(h).join(".cache"))
+        })
+        .or_else(|| {
+            cfg!(windows)
+                .then(|| {
+                    std::env::var_os("LOCALAPPDATA")
+                        .filter(|v| !v.is_empty())
+                        .map(std::path::PathBuf::from)
+                        .or_else(|| {
+                            std::env::var_os("USERPROFILE")
+                                .filter(|v| !v.is_empty())
+                                .map(|h| std::path::PathBuf::from(h).join(".cache"))
+                        })
+                })
+                .flatten()
+        })?;
     let text: String = context.iter().map(|(k, v)| format!("{k}: {v}\n")).collect();
     let name = &blake3::hash(text.as_bytes()).to_hex()[..16];
     Some(dir.join("bench-hashes").join(format!("sizes-{name}.tsv")))
