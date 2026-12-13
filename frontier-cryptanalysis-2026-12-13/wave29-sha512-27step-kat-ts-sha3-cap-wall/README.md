@@ -1,0 +1,29 @@
+# Wave 29 — Live `312.0σ` `27`-Step `SHA-512`, `100%`-KAT-Verified `2,895.6σ` `5r` `TurboSHAKE128`, `192`-Bit `SHA3-256` Capacity-Conflict Shield, & Folded `2.5r` `BLAKE2b` Leap (`2026-12-13`)
+
+**Pre-registration:** [`devonjonte/bench-hashes#7#issuecomment-7669104036`](https://github.com/devonjonte/bench-hashes/issues/7#issuecomment-7669104036)
+**Compute host:** `x86-workhorse` (64-thread Zen-4 AVX-512, 754 GiB RAM, `kissat` + OpenMP C++, 100%-disjoint per-thread `splitmix64` seeds)
+**Model & spend (Wave 29, incl. `bench-hashes#328` Windows PR review):** Gemini-4-Neon (`reasoning: xhigh`), `~34 min` wall-clock (`08:25–08:59 UTC`), `49` turns, `254,250` new input / `145,444` output / `16,184,646` cache-read tokens, **`$5.37`** (cumulative Waves 1–29: **`$58.62`** / `381` turns).
+
+## Headline Results & Proofs
+
+### 29A — Real Fixed-IV FIPS 180-4 `SHA-512` & `SHA-256`: Live `312.0σ` `27`-Step `SHA-512` (`~690` Pairs) & `> +5.70`-Bit `32`-Bit vs. `64`-Bit Separation
+- **Official KAT verified (`wave29a_run.cpp`):** `SHA-512("abc")` bit-exact (`ddaf35a193617abacc417349ae204131...`).
+- **Deterministic 9-word `W[2..10]` zero-`dW[16]` local collision on `SHA-512`:** `1,000 / 1,000` (`prob = 1.000000`) exact state equality entering Step 17 (`d(a_17..h_17) == 0` AND `dW[16] == 0`).
+- **Live `26`-step & `27`-step real fixed-IV `SHA-512` black-box `W`-free digest peel (`a_{r-7}`):**
+  - `26`-step `a_19`: `47 / 64` bits `>= 6σ`, peaking at **`+0.9999971` (`2,048.0σ`, essentially deterministic `1.000`)** (`+1.59` bits wider than `32`-bit `SHA-256`'s `+0.3320` at Step 26).
+  - **`27`-step `a_20` (fresh-seed confirmation `wave29a_sha512_27_confirm.cpp`, `N = 2^26`, `0.48 s`):** `5 / 64` bits `>= 8.1σ`, peaking at **`a_20.b33`: `312.0σ` (`corr = +0.0380912 = 2^-4.71`, `~690` random pairs)** (plus `b13: 29.5σ`, `b32: 24.8σ`, `b19: 9.3σ`, `b26: 8.1σ`).
+- **Defensive barriers:** `SHA-512` Step 28 (`0 / 4,096` across all `64 × 64` `(b, ob)` at `N = 2^20`, max `4.1σ`; `0 / 64` at `N = 2^26`, max `2.5σ`, `<= 2^-11.71`) and Step 29 (`2.3σ`); `SHA-256` Step 27 (`42.2%`) sealed even under `hw(dW[17]) <= 4 & hw(dW[18]) <= 10` filtering (`0 / 32` at `N = 2^24`, max `3.0σ`, `<= 2^-10.41` → **`> +5.70`-bit `32`-bit vs. `64`-bit live separation at Step 27**).
+
+### 29B — `BLAKE2b` & `BLAKE3`: Round-0/1 Carry Suppression → `2^-6.13` (`~4,900` Pairs) Folded `2.5r` `BLAKE2b` & Exact `0.5r Diag` `W_ff` Barrier
+- **Pure 1-round-only (`hw(Δs_1.0) == 4`, 1 single bit condition in `Diag0`, zero `s_1.5` peeking!) on true black-box folded-digest `2.5r` `BLAKE2b` (`wave29b_p2.cpp`, `N = 2^28`, `0.68 s`):** **`115.7σ` (`-0.0070641 = 2^-7.15`, `~20k` pairs)** on target `col 3` vs. control columns `0.5σ`, `0.6σ`, `1.6σ`.
+- **With `s_1.5` carry-suppression (`hw(Δs_1.5) <= 26`, `wave29b_mm_folded.cpp`, `N = 2^24`, `0.39 s`):** **`58.4σ` (`-0.0142502 = 2^-6.13`, `~4,900` pairs)** vs. control columns `0.4–1.0σ`.
+- **Exact `0.5r Diag` feed-forward-invariant Wallén `SAT` barrier on `BLAKE2b` (`wave29b_blake2b_3r_and_blake3_allbits.py`):** **`W_ff <= 5 UNSAT` (`17.51 s`)**, **`W_ff == 7 SAT` (`4.53 s`, 3-bit output `{1: 0x1, 3: MSB, 6: 0x1}`)**; live **`3.0r` folded `BLAKE2b`** stays noise (`1.96σ`, `<= 2^-11.53`).
+- **True folded-digest `2.5r` (`35.7%`) `BLAKE3`:** Sealed across ALL `32` bit positions `dm[15] = 2^b` × `36` `(col, W_ff=4)` masks (`0 / 1,152`, max `3.98σ`) and under `s_1.5` carry-suppression across `dm[9], dm[11], dm[15]` (`0 / 108`, max `2.7σ`, `<= 2^-10.6` → **`> +4.5`-bit `32`-bit vs. `64`-bit folded-digest separation**).
+
+### 29C — `TurboSHAKE128` & `SHA3-256`: Official-KAT Re-Verification (`2,895.6σ` `5r` `TurboSHAKE128`) & `192`-Bit `SHA3-256` Capacity-Conflict Shielding Theorem
+- **Official KAT audit & full re-verification (`wave29c_KAT_VERIFIED_SHA3_256_AND_TURBOSHAKE.py`):** Checking official `hashlib.sha3_256("abc")`, `hashlib.shake_128("abc")`, and RFC 9861 `TurboSHAKE128("", D=0x1f)` (`1e415f1c5983aff2169217277d17bb538cd945a397ddec541f1ce41af2c1b74c`) caught missing bit-63 on `RC[13..17]` in Wave 26A's inline table (`SHAKE128`/`SHA3-256` `RC[0..6]` were already bit-exact). Re-running with 100% LFSR-generated KAT-verified `RC_TRUE` confirms **`5 / 12`-round (`41.7%`) RFC 9861 `TurboSHAKE128` even stronger**: **`56` free random message dimensions**, exact constant **`hw(ΔA_3) == 64`** on `2,000 / 2,000` padded 167-byte pairs, **`19 / 1,344` single rate bits `>= 1,446σ` (`N = 2^25`, `0.83 s`)**, peaking at **`ln10.b55`: `2,895.6σ` (`+0.499877 = 2^-1.00`, `~4` pairs)** and **`4 / 256` single bits inside `lanes 0..3` at `1,446.5–1,449.5σ` (`±0.250`, `~16` pairs)**.
+- **Exact `192`-Bit Capacity-Conflict Shielding Theorem (`wave29cd_sha3_256_native_and_salsa_chacha_deep.py`):** On real 135-byte NIST `SHA3-256` (`c = 512`, `rate = 17` lanes), the 3 additional zero capacity lanes `(17, 18, 19)` in row `y = 3` (`col 3` of `B_0`) force `D_0[2..4] == 0` under `col 3 = 0` vs. `== 1` under `col 4 = 1`, generating **`192` exact capacity contradictions (`197` total forced flips with `0x86` pad + `req_b0`)** and collapsing the `dim_2r = 193` 2-round affine structure straight to **`dim = 0`**, blocking full 3-round `B_2` linearization on `SHA3-256`.
+
+### 29D — `ChaCha20` `5r` & `Salsa20` `6r`: Complete Multi-Bit `W_ks == 0` Sealing at `N = 2^25`–`2^28`
+- **Unknown-key `5`-round `ChaCha20` (`wave29d_deep.cpp`, `wave29d_highN.cpp`):** ALL `12` multi-bit-input `W_ks == 0` `Col5` masks × `128` public inputs at `N = 2^25`: **`0 / 1,536` `>= 6σ` (max `3.32σ`, `<= 2^-10.77`)**; high-`N` (`N = 2^28`) on `in[13].b6`: **`0 / 12` (max `2.67σ`, `<= 2^-12.58`)**.
+- **Unknown-key `6`-round `Salsa20`:** ALL `16` multi-bit-input `W_ks == 0` `Row6` masks × `128` public inputs at `N = 2^25`: **`0 / 2,048` `>= 6σ` (max `3.46σ`, `<= 2^-10.71`)**; high-`N` (`N = 2^28`) on `in[8].b0`: **`0 / 16` (max `2.72σ`, `<= 2^-12.56`)**.
