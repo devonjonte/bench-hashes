@@ -755,9 +755,9 @@ mod imp {
             // Sound: all three pointers target live writable `[u32; 2]` `FILETIME` storage.
             let ok = unsafe { GetSystemTimes(&mut idle, &mut kernel, &mut user) };
             return (ok != 0).then(|| CpuTimes {
-                idle_ticks: crate::win_filetime_ticks(idle),
-                kernel_ticks: crate::win_filetime_ticks(kernel),
-                user_ticks: crate::win_filetime_ticks(user),
+                idle_ticks: crate::win32::filetime_ticks(idle),
+                kernel_ticks: crate::win32::filetime_ticks(kernel),
+                user_ticks: crate::win32::filetime_ticks(user),
             });
         }
         // Multi-group Windows (>64 logical CPUs): `GetSystemTimes` only reports

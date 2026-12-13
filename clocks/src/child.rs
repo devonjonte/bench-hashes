@@ -457,36 +457,13 @@ mod imp {
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        fn GetProcessTimes(h_process: *mut c_void, lp_creation: *mut [u32; 2], lp_exit: *mut [u32; 2], lp_kernel: *mut [u32; 2], lp_user: *mut [u32; 2])
-            -> i32;
-        fn QueryProcessCycleTime(h_process: *mut c_void, cycle_time: *mut u64) -> i32;
         fn K32GetProcessMemoryInfo(process: *mut c_void, ppsmem_counters: *mut ProcessMemoryCounters, cb: u32) -> i32;
         fn GetProcessIoCounters(h_process: *mut c_void, lp_io_counters: *mut IoCounters) -> i32;
     }
 
-    fn handle_times_ns(handle: *mut c_void) -> Option<[u64; 2]> {
-        if handle.is_null() {
-            return None;
-        }
-        let (mut creation, mut exit, mut kernel, mut user) = ([0u32; 2], [0u32; 2], [0u32; 2], [0u32; 2]);
-        // Sound: `handle` is an open process handle and all out-pointers target live stack storage.
-        let ok = unsafe { GetProcessTimes(handle, &mut creation, &mut exit, &mut kernel, &mut user) };
-        (ok != 0).then(|| [crate::win_filetime_to_ns(user), crate::win_filetime_to_ns(kernel)])
-    }
-
-    fn handle_cycle_cpu_ns(handle: *mut c_void) -> Option<u64> {
-        if handle.is_null() {
-            return None;
-        }
-        let mut cycles: u64 = 0;
-        // Sound: `handle` is an open process handle and `cycles` is live writable stack storage.
-        let ok = unsafe { QueryProcessCycleTime(handle, &mut cycles) };
-        (ok != 0).then(|| crate::win_cycles_to_ns(cycles)).flatten()
-    }
-
     pub fn completed_and_running_times_ns() -> [u64; 2] {
         let st = CHILD_STATE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let running = st.running.and_then(|h| handle_times_ns(h as *mut c_void)).unwrap_or([0, 0]);
+        let running = st.running.and_then(|h| crate::win32::handle_times_ns(h as *mut c_void)).unwrap_or([0, 0]);
         [st.completed_user_ns.saturating_add(running[0]), st.completed_kernel_ns.saturating_add(running[1])]
     }
 
@@ -496,7 +473,7 @@ mod imp {
             .running
             .and_then(|h| {
                 let h = h as *mut c_void;
-                handle_cycle_cpu_ns(h).or_else(|| handle_times_ns(h).map(|[u, k]| u.saturating_add(k)))
+                crate::win32::handle_cycle_cpu_ns(h).or_else(|| crate::win32::handle_times_ns(h).map(|[u, k]| u.saturating_add(k)))
             })
             .unwrap_or(0);
         st.completed_cycle_cpu_ns.saturating_add(running)
@@ -523,8 +500,8 @@ mod imp {
         });
 
         let handle = child.as_raw_handle() as *mut c_void;
-        let times = handle_times_ns(handle);
-        let cpu_ns = handle_cycle_cpu_ns(handle).or_else(|| times.map(|[u, k]| u.saturating_add(k)));
+        let times = crate::win32::handle_times_ns(handle);
+        let cpu_ns = crate::win32::handle_cycle_cpu_ns(handle).or_else(|| times.map(|[u, k]| u.saturating_add(k)));
         guard.finish_and_disarm(times, cpu_ns);
 
         let mut mem = ProcessMemoryCounters {
