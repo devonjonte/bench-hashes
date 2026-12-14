@@ -1,0 +1,355 @@
+{
+  "target": "BLAKE3-r3 (and BLAKE2s-r3 comparison)",
+  "lean4_module": "proofs/Blake3R3.lean",
+  "schedule_theorems": {
+    "words_skipping_3_column_rounds_R0_R1_R2": [
+      8,
+      9,
+      11,
+      15
+    ],
+    "words_skipping_4_column_rounds_R0_R3": [
+      8,
+      11
+    ],
+    "words_skipping_5_column_rounds": [],
+    "r2_col_mx_zero_r2_backdoor_words": [
+      3,
+      7,
+      10,
+      13
+    ],
+    "r2_col_msb_singletons_unsat_at_W_inf_fixed_iv": [
+      3,
+      7,
+      10,
+      12,
+      13,
+      14
+    ],
+    "r2_col_msb_singletons_sat_at_W_inf_fixed_iv": [
+      2,
+      4
+    ],
+    "r2_col_msb_pairs_unsat_at_W_inf_fixed_iv": [
+      [
+        10,
+        12
+      ],
+      [
+        10,
+        13
+      ],
+      [
+        12,
+        13
+      ]
+    ]
+  },
+  "drat_verified_bounds": [
+    {
+      "scope": "BLAKE3-r3 folded, col-skip {8,11}, fixed IV",
+      "bound": "W <= 28 UNSAT [drat-trim 13.4s]; W <= 36 UNSAT (28.5s)"
+    },
+    {
+      "scope": "BLAKE3-r3 folded, col-skip {8,9,11,15}, fixed IV",
+      "bound": "W <= 20 UNSAT [drat-trim 8.2s]; W <= 28 UNSAT (18.9s)"
+    },
+    {
+      "scope": "BLAKE3-r3 full 512b, {10,13} MSB, fixed IV",
+      "bound": "W = inf UNSAT [drat-trim 0.01s] (G_0 bijection obstruction)"
+    },
+    {
+      "scope": "BLAKE3-r3 full 512b at R2.5, all 255 R2_Col-MSB patterns, fixed IV, free R0",
+      "bound": "W(R1+R2) <= 128 UNSAT [drat-trim 9.03s]; <= 160 UNSAT (29.6s); <= 200 SAT (35.8s)"
+    },
+    {
+      "scope": "BLAKE3-r3 full 512b at R2.5, all 255 R2_Col-MSB patterns, fixed IV, full W",
+      "bound": "W(R0+R1+R2) <= 128 UNSAT [drat-trim 3.69s]"
+    },
+    {
+      "scope": "BLAKE2s-r3 full 512b at R2.5, all 255 R2_Col-MSB patterns, fixed IV, free R0",
+      "bound": "W(R1+R2) <= 128 UNSAT [drat-trim 8.98s]; W = inf SAT (0.03s)"
+    },
+    {
+      "scope": "BLAKE3-r3 real fixed-IV R1_Diag+R2 tail across all 65,535 16-word MSB patterns",
+      "bound": "W(R1_Diag+R2) <= 4 UNSAT (0.73s); exact min W = 5 SAT ({3,4,6,7} MSB)"
+    },
+    {
+      "scope": "BLAKE3 TRUE FREE-CV (official IV, \u0394v_0[8..15]==0) 3.0r m[13]=0x80000000 -> \u0394v_2={2:0x80000000}",
+      "bound": "UNSAT [drat-trim 4.64s] despite xdp^+ SAT W(R1+R2)=12 (n_bot_eq=0,1 SAT; 2..8 UNSAT; FREE-16 SAT 0.03s!)"
+    },
+    {
+      "scope": "BLAKE3 TRUE FREE-CV 2.0r FULL512 single-word MSB (all 16/16 words) + {m3,m7,m10,m13} MSB",
+      "bound": "16/16 single-word MSB UNSAT (3.61-5.39s); {3,7,10,13} MSB UNSAT (3.34s)"
+    },
+    {
+      "scope": "BLAKE3 TRUE FREE-CV 2.0r/2.5r FULL512 arbitrary 32-bit single-word m[0] & m[6]",
+      "bound": "m[0] ANY32 UNSAT [drat-trim 4.99s]; m[6] ANY32 UNSAT [drat-trim 7.15s]"
+    },
+    {
+      "scope": "BLAKE3 single-G MSB folding G(a,b,c,d,mx,my) vs G(a,b,c,d,mx^0x80000000,my)",
+      "bound": "hw<=0..3 ALL UNSAT [drat-trim 0.016-0.458s]; exact floor hw==4 SAT (0.678s) vs non-MSB Δmx=+1 hw==0 SAT (0.628s)!"
+    }
+  ],
+  "concrete_witness_2r_freestart_full512_collision": {
+    "description": "Concrete 2.0-round (R1 + R2) free-start FULL 512-bit BLAKE3 state collision (\u0394m[13]=0x80000000, kernel-verified in proofs/Blake3R3.lean)",
+    "empirical_prob": "2^{-6.004} (16,335 / 2^20; exact theory 2^{-6.000})",
+    "s1_hex": [
+      "c2da37ec",
+      "8f575971",
+      "1730e46c",
+      "653742b0",
+      "e49c2c51",
+      "27749228",
+      "78735a83",
+      "0c49959b",
+      "443fe05e",
+      "c7278684",
+      "3937c1dd",
+      "13009611",
+      "817c7c1d",
+      "2589076c",
+      "ae545f4b",
+      "58ca71c3"
+    ],
+    "s2_hex": [
+      "c2da3fec",
+      "0f57d971",
+      "9730e46c",
+      "e53742b0",
+      "649c2451",
+      "a7741228",
+      "78735a83",
+      "0c49959b",
+      "c43fe05e",
+      "47a70604",
+      "b937c1dd",
+      "13009611",
+      "017c7c1d",
+      "250907ec",
+      "2e54df4b",
+      "d8ca71c3"
+    ],
+    "m1_hex": [
+      "cc3e3ef2",
+      "f22838a8",
+      "a9db0f9d",
+      "4f138f27",
+      "68a1e8c6",
+      "3cc17420",
+      "2e7bee6b",
+      "a080f332",
+      "8ab5ef8a",
+      "907c9f5f",
+      "b88e6fbe",
+      "af4cfb8f",
+      "8a52678b",
+      "954332d3",
+      "af229549",
+      "24a7f342"
+    ],
+    "dm_word13_hex": "80000000"
+  },
+  "concrete_witnesses": {
+    "blake3_3r_free16_full512_collision_and_3p5r_nearcol": {
+      "s0_1_hex": [
+        "e04529c0",
+        "c1324598",
+        "0ba340ca",
+        "88bfe8cd",
+        "14f41012",
+        "3fe9740f",
+        "9597691c",
+        "f8d8a140",
+        "f7441362",
+        "09697c89",
+        "1c11b56f",
+        "5461c203",
+        "ca406e2a",
+        "04350efb",
+        "5e43127a",
+        "3b32827a"
+      ],
+      "s0_2_hex": [
+        "5ab0bcef",
+        "931ebd78",
+        "0994b4ca",
+        "7dfe4675",
+        "dac8dd93",
+        "eff87d2f",
+        "972601dc",
+        "0c9b0e80",
+        "757d9555",
+        "8966fd89",
+        "1793662f",
+        "5103d513",
+        "8b77cd3e",
+        "05c98ff9",
+        "16431a3b",
+        "88e2fe42"
+      ],
+      "m1_hex": [
+        "1e046ca8",
+        "7089d88d",
+        "bae4ef0b",
+        "26fd8675",
+        "a17936d6",
+        "379c26aa",
+        "1ec88af2",
+        "3d5d44b7",
+        "4787cefd",
+        "ec480157",
+        "c2fe1fde",
+        "b2bfd4aa",
+        "1c416fec",
+        "9d37f268",
+        "3f41197b",
+        "d468047a"
+      ],
+      "m2_hex": [
+        "1e046ca8",
+        "7089d88d",
+        "bae4ef0b",
+        "26fd8675",
+        "a17936d6",
+        "379c26aa",
+        "1ec88af2",
+        "3d5d44b7",
+        "4787cefd",
+        "ec480157",
+        "c2fe1fde",
+        "b2bfd4aa",
+        "1c416fec",
+        "1d37f268",
+        "3f41197b",
+        "d468047a"
+      ],
+      "out256_3r_hex": "9cee311d4db6bca6b16402527e10b68efbdd8fd734762136eefc50fb78c2d358",
+      "hw_3p5r_fold256": 18,
+      "hw_3p5r_full512": 18,
+      "lean4_theorem": "HashFrontier.Blake3R3.blake3_3r_free16_full512_collision_and_3p5r_nearcol"
+    },
+    "blake3_1p5r_freecv_official_iv_full512_collision": {
+      "cv1_hex": [
+        "9daa7fbe",
+        "ebfcf2dd",
+        "ffcf8dcf",
+        "03ee7ec9",
+        "c19c6dc5",
+        "3ad993c4",
+        "dbcf6b9c",
+        "5a33c8c8"
+      ],
+      "cv2_hex": [
+        "1ef57102",
+        "7530aefa",
+        "de4cb2aa",
+        "1f649568",
+        "6766d61c",
+        "57bc90ba",
+        "f77124af",
+        "a51da08f"
+      ],
+      "m1_hex": [
+        "87e5bca1",
+        "9a8fbd7d",
+        "016939d1",
+        "74341809",
+        "f4412fc0",
+        "996bcd09",
+        "8875e0d3",
+        "047e1f32",
+        "a6a8c1bf",
+        "af4886aa",
+        "f606a299",
+        "f8248e40",
+        "b76e5efa",
+        "15021286",
+        "1d21d2c0",
+        "f3c091e0"
+      ],
+      "m2_hex": [
+        "41ebbcf3",
+        "9ae86c6d",
+        "082440a0",
+        "8303e43d",
+        "dfd071e5",
+        "47cdaaa0",
+        "283f90d1",
+        "cc5e000d",
+        "55fdd24c",
+        "e6f779c6",
+        "27e31305",
+        "86ff351f",
+        "31a12759",
+        "04421286",
+        "e906ddd1",
+        "4f4dad3a"
+      ],
+      "out256_hex": "050c14be192c6d963f23797d0a409ba909b959a99f2f89c0dd775a2dca5e4b01",
+      "lean4_theorem": "HashFrontier.Blake3R3.blake3_1p5r_freecv_official_iv_full512_collision"
+    },
+    "blake3_difflen_62v63_1r_full512_coll_and_1p5r_248bit_nearcol": {
+      "description": "Official REAL FIXED-IV (prime-root B3_IV) 62 B vs 63 B BLAKE3 O(1) 1.0r full 512/512-bit collision (2^{510} symbolic family!) + simultaneous 1.5r 248/256-bit folded near-collision (hw=8); keyed_hash (flags=27) breaks 1.0r-2.0r (977-348 sigma) while 2.5r (3.57 sigma, 134.2M pairs) & 3.0r (3.93 sigma, 2^26 pairs) stay SEALED",
+      "lenA": 62,
+      "lenB": 63,
+      "flags": 11,
+      "mA_hex": ["26ddfb2f","5fefc7a0","78549a6a","bb851b46","035e6017","3bc13e29","338dc23e","1c96e53e","91dca265","676a9555","41a18181","757de0ff","42d7b76d","9b80de28","9955021d","00008f3c"],
+      "delta_mB": "mB[4] = mA[4] + 1, mB[5] = mA[5] - 1 (mod 2^32)",
+      "hw_1r_full512": 0,
+      "hw_1p5r_fold256": 8,
+      "lean4_theorems": [
+        "HashFrontier.DifflenBlake3AndKeccakSym.blake3_difflen_general_1r_symbolic_family",
+        "HashFrontier.DifflenBlake3AndKeccakSym.blake3_difflen_62v63_1r_symbolic_family",
+        "HashFrontier.DifflenBlake3AndKeccakSym.blake3_difflen_62v63_1p5r_248bit_nearcol"
+      ]
+    },
+    "blake3_1p5r_real_iv_62v63_full256_collision": {
+      "description": "WORLD-RECORD live 1.5-round official REAL FIXED-IV (prime-root B3_IV, counter=0, flags=11) FULL 256/256-bit folded official BLAKE3 collision (62 B vs 63 B, exact O(1) 2^{224} family, 100,000/100,000 live verified!)",
+      "lenA": 62,
+      "lenB": 63,
+      "flags": 11,
+      "msgA_hex": "96318f1772e5004ec283975760f18012ff5fbd193e08b9091f654d81ea42e35a7a208ef54fb1d2a23fbb73af0704a86bd907edec0430847e8aa8b84851fc",
+      "msgB_hex": "96318f1772e5004ec283975760f180120060bd193d08b9091f654d81ea42e35a7a208ef54fb1d2a23fbb73af0704a86bd907edec0430847e8aa8b84851fc00",
+      "H_1p5r_hex": "45b1b4e51ce2103a9c2f6d7f817aa9eb7579b55f00c44eca09b0337c46ea2da1",
+      "hw_1r_full512": 0,
+      "hw_1p5r_fold256": 0,
+      "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.blake3_1p5r_real_iv_62v63_full256_collision"
+    },
+    "blake3_2r_real_iv_60v62_185bit_nearcol": {
+      "description": "Official REAL FIXED-IV 60 B vs 62 B (Δm[4]=+2, Δm[5]=-2) 1.0r full collision + 1.5r 242/256 (hw=14) + 2.0r 185/256 (hw=71) folded near-collision",
+      "lenA": 60,
+      "lenB": 62,
+      "hw_1r_full512": 0,
+      "hw_1p5r_fold256": 14,
+      "hw_2r_fold256": 71,
+      "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.blake3_2r_real_iv_60v62_185bit_nearcol"
+    },
+    "blake3_2r_real_iv_62v63_217bit_double_zero_nearcol": {
+      "description": "WORLD-RECORD live 2.0-round official REAL FIXED-IV 62 B vs 63 B (Δm[4]=+1, Δm[5]=-1) near-collision via unique d=1 Double-Zero G_3 annihilation (Δc3=Δc7=0 -> BOTH G_6 & G_7 identically zero! d in {2,4,8,16,32} ALL drat-trim UNSAT in 0.01-0.22s!) + odd-half H[1,3,4,6] at exact drat-trim floor 1+1+1+1=4 (hw<=3 drat-trim UNSAT 0.04s!)",
+      "lenA": 62,
+      "lenB": 63,
+      "hw_1r_full512": 0,
+      "hw_2r_fold256": 39,
+      "matching_2r_fold256": 217,
+      "random_prob_2r": "2^{-101.96}",
+      "word_hws_2r": [7, 1, 4, 1, 1, 5, 1, 19],
+      "lean4_theorem": "HashFrontier.DifflenBlake3AndKeccakSym.blake3_2r_real_iv_62v63_217bit_double_zero_nearcol"
+    },
+    "blake3_2r_real_iv_62v63_224bit_g4g6_nearcol": {
+      "description": "NEW WORLD-RECORD live 2.0-round official REAL FIXED-IV 62 B vs 63 B (Δm[4]=+1, Δm[5]=-1) near-collision via Δc3=Δc11=0 Double-Zero G_3 + G_4/G_6 pairwise-fold cancellation (68.72B closed-form pairs at 1.56B/s! +7 bits above Wave 87's 217/256; plus standalone exact hw=0 [128/128] G_4+G_6 fold-annihilation witness in Lean 4!)",
+      "lenA": 62,
+      "lenB": 63,
+      "hw_1r_full512": 0,
+      "hw_2r_fold256": 32,
+      "matching_2r_fold256": 224,
+      "random_prob_2r": "2^{-120.36}",
+      "word_hws_2r": [9, 1, 6, 1, 1, 5, 1, 8],
+      "lean4_theorems": [
+        "HashFrontier.DifflenBlake3AndKeccakSym.blake3_g3_c3c11_g4g6_exact_fold_annihilation",
+        "HashFrontier.DifflenBlake3AndKeccakSym.blake3_2r_real_iv_62v63_224bit_g4g6_nearcol"
+      ]
+    }
+  }
+}
