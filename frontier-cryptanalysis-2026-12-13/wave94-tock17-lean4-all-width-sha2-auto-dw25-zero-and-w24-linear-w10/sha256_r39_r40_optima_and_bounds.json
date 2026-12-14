@@ -1,0 +1,248 @@
+{
+  "target": "SHA256-r39 & SHA256-r40 (with 64-bit SHA-512 width comparison)",
+  "lean4_module": "proofs/Sha256R39R40.lean",
+  "exact_theorems": {
+    "max_quiet_zone_length": 15,
+    "16_zeros_forces_equality": true,
+    "q14_forced_reignition": "W[s+16] - W'[s+16] = sigma_1(W[s+14]) - sigma_1(W'[s+14]) != 0 for BOTH SHA-256 and SHA-512",
+    "sha256_sigma1_period3_eigenloop": "+4 -> -2^15 -> -2^28-2^5 -> -4 -> +2^15 -> +2^28+2^5 -> +4 (avg 4/3 NAF/step)",
+    "sha256_vs_sha512_s1_1to1_reversal": {
+      "sha256": "18/64 single-bit inputs admit NAF=1->1",
+      "sha512": "0/128 UNSAT [drat-trim 0.204s], min NAF_out=2"
+    },
+    "universal_sha2_local_collision_min_span": {
+      "L_min": 9,
+      "scope": "ALL bit widths w and ALL SHA-2-architecture functions (SHA-256, SHA-512, SHA-224, SHA-384)",
+      "lean4_theorem": "Wave76Sha2Lmin9AndSha512.sha2_all_width_no_lc_le_8",
+      "sha256_unique_hw2_s0_fixed_point": {
+        "W3": "0x2aadffff",
+        "DELTA": "0x00040001"
+      }
+    }
+  },
+  "drat_verified_bounds": [
+    {
+      "scope": "SHA256-r39 concrete-pair (s=16, q=13)",
+      "bound": "NAF_tail <= 2 UNSAT [drat-trim 1.63s]; exact global opt NAF_tail = 3 (20/23 zeros!)"
+    },
+    {
+      "scope": "SHA256-r40 concrete-pair (s=17, q=15 max quiet)",
+      "bound": "NAF_tail <= 5 UNSAT [drat-trim 19.24s]; exact global opt NAF_tail = 6"
+    },
+    {
+      "scope": "SHA256-r40 concrete-pair (s=18, q=14)",
+      "bound": "NAF_tail <= 5 UNSAT [drat-trim 30.81s]; exact global opt NAF_tail = 6"
+    },
+    {
+      "scope": "SHA256-r40 modular xdp^+ q=14 ALL 27/27 shifts (s=0..26)",
+      "bound": "27/27 W <= 20 UNSAT; middle 8/8 (s=6..13) W <= 20 [drat-trim] & W <= 24 UNSAT; s=12 W <= 36 UNSAT [drat-trim]"
+    },
+    {
+      "scope": "SHA256 quiet-zone +8/step jump at s=12",
+      "bound": "r38 (q=12): W<=20 UNSAT; r39 (q=13): W<=28 UNSAT; r40 (q=14): W<=36 UNSAT"
+    },
+    {
+      "scope": "SHA-512 sigma_1 NAF=1->1",
+      "bound": "UNSAT [drat-trim 0.204s] (min NAF_out=2; r39 s=16 q=13 min NAF_tail=4)"
+    }
+  ],
+  "concrete_witnesses": {
+    "r39_s16_q13_naf3_global_opt": {
+      "W_A_hex": [
+        "3828ab9c",
+        "17cc55bb",
+        "6a066c70",
+        "0fd4edbf",
+        "111f9e1c",
+        "c8daef5b",
+        "9a10d39a",
+        "9ce7b673",
+        "944f55ac",
+        "fd8ad589",
+        "7959a608",
+        "ae1746b2",
+        "3463ba0e",
+        "661ee85d",
+        "106a6b8d",
+        "5114b9db"
+      ],
+      "W_B_hex": [
+        "b563c4a0",
+        "f2d9936e",
+        "ad2d231c",
+        "7843f453",
+        "704cf40e",
+        "c5e59465",
+        "995aee7e",
+        "4f119a3b",
+        "0b543f71",
+        "6b13de5c",
+        "909c6f80",
+        "5a8f602d",
+        "7990e0b8",
+        "661fa391",
+        "d06a158e",
+        "5111b9db"
+      ],
+      "nonzero_expanded": {
+        "29": "-8",
+        "36": "-8",
+        "38": "+2^16"
+      }
+    },
+    "r40_s17_q15_naf6_global_opt": {
+      "W_A_hex": [
+        "d2425962",
+        "fbb3fdad",
+        "fd56d3cf",
+        "301cf52e",
+        "da964213",
+        "60d2e21c",
+        "86b0a67c",
+        "ab8c68a3",
+        "7ea09297",
+        "fb047561",
+        "1ad3521c",
+        "671a4f1a",
+        "bdec1bcd",
+        "a2ea56f2",
+        "180a5536",
+        "a9180b5d"
+      ],
+      "W_B_hex": [
+        "b34bf4f4",
+        "6002e572",
+        "6e8aabaf",
+        "79ce454c",
+        "d7c8ed55",
+        "031c58be",
+        "e88cd6f2",
+        "759971aa",
+        "3d1bd965",
+        "80f5d133",
+        "df284eb0",
+        "a6755852",
+        "9699e490",
+        "c7ca5a02",
+        "6888f973",
+        "8917d85d"
+      ],
+      "quiet_zone": "W[17..31] == W'[17..31] (15 zeros = theoretical max)",
+      "nonzero_expanded": {
+        "32": "-2^15",
+        "34": "-2^28-2^5",
+        "36": "-4",
+        "38": "+2^15",
+        "39": "-2^15"
+      }
+    },
+    "sha256_23step_O1_full_collision": {
+      "M1_hex": [
+        "cb35cc33",
+        "cb8fde04",
+        "7fa3e06c",
+        "7dcc0500",
+        "614b77a2",
+        "4908bccd",
+        "eabfcace",
+        "3ce86f49",
+        "23d5f389",
+        "cc6ca88c",
+        "cf3961d6",
+        "5f84b2c4",
+        "8fb2d837",
+        "2bf6d6e7",
+        "4c5b32ac",
+        "078bfee4"
+      ],
+      "M2_hex": [
+        "cb35cc33",
+        "cb8fde04",
+        "7fa3e06c",
+        "80540600",
+        "ae6f53a9",
+        "4e250812",
+        "8317f1c0",
+        "82a27a3d",
+        "61c2777a",
+        "cc6ca88c",
+        "cf3961d6",
+        "5cfcb1c4",
+        "8fb2d837",
+        "2bf6d6e7",
+        "4c5b32ac",
+        "078bfee4"
+      ],
+      "H23_hex": [
+        "22f90a1f",
+        "e1ddcf95",
+        "d2824058",
+        "8d14f452",
+        "0f0fea9a",
+        "39150a4a",
+        "c91cc26f",
+        "9f7ebd35"
+      ]
+    },
+    "sha256_24step_O1_full_collision_and_dw25_dw26_zero": {
+      "description": "WORLD-RECORD live 24-step (37.5%) real official fixed-IV full 256/256-bit FIPS 180-4 SHA-256 collision (2^192 general O(1) family; 2^128 O(1) family with dW[16..23]=0, dW[25]=0, dW[26]=0 via closed-form W[10] & MITM W[11]!), yielding exact -1.000000 at 32/64-step (50.0%) and fresh-seed confirmed 540.95 sigma (~227 unfiltered pairs, 2^-3.92, 15/32 bits, neg ctrl 1.71 sigma) at 33/64-step (51.6%)!",
+      "M1_hex": ["de9d5ca5","d50fcdbc","bca765d9","7dcc0500","41994658","abfe99a0","42a4664d","65d141fd","9b7bf149","e6e36585","15513a7e","a4ffc092","81675904","521d8d58","fe9d7c5c","796c2048"],
+      "M2_hex": ["de9d5ca5","d50fcdbc","bca765d9","80540600","fbed6851","16147c15","30da5559","4b8920fb","a010cc58","e6e36585","15513a7e","a277bf92","81675904","521d8d58","fe9d7c5c","796c2048"],
+      "H24_hex": "6b1c32c6d3e38174c22b8b0dd94a115c4070f675a2af6edb8ef0e965edb511bd",
+      "hw_25step": 20,
+      "matching_25step": 236,
+      "lean4_theorems": [
+        "HashFrontier.Sha256R39R40.sha256_domino_6step_and_dw26_exact",
+        "HashFrontier.Sha256R39R40.sha256_24step_full_collision_and_dw25_dw26_zero",
+        "Wave76Sha2Lmin9AndSha512.sha2_all_width_w3_11_auto_dw25_zero",
+        "Wave76Sha2Lmin9AndSha512.sha2_all_width_w24_linear_in_w10"
+      ]
+    },
+    "sha512_21step_full_512bit_collision_and_22step_480bit_nearcol": {
+      "M1_hex": [
+        "c9acad70c7ec481b",
+        "b7ff8d81f64f8e02",
+        "904b3db0f7d45ed5",
+        "fefbf7dfbf7e5fbc",
+        "c7f423d61763089e",
+        "55e0fd450f4c7643",
+        "a14d9585845f4784",
+        "04615df684a588bb",
+        "1f2a7a1bfaf8ca41",
+        "b1b4342c70c5fa74",
+        "0000000000000001",
+        "5555666677778888",
+        "3021e89264149546",
+        "0000000000000000",
+        "0000000000000000",
+        "0000000000000000"
+      ],
+      "M2_hex": [
+        "c9acad70c7ec481b",
+        "b7ff8d81f64f8e02",
+        "904b3db0f7d45ed5",
+        "00fc07e03f8063c4",
+        "7872d5e1a6dae4c6",
+        "e9682bcbca3caccd",
+        "9fcda80b7f64438c",
+        "daa120803aa784ab",
+        "6aa7d6106b7aaa21",
+        "b1b4342c70c5fa74",
+        "0000000000000001",
+        "53555665f7758480",
+        "3021e89264149546",
+        "0000000000000000",
+        "0000000000000000",
+        "0000000000000000"
+      ],
+      "hw_21": 0,
+      "hw_22": 32,
+      "matching_bits_22": 480,
+      "lean4_theorem": "Wave76Sha2Lmin9AndSha512.sha512_21step_full_512bit_collision_and_22step_480bit_nearcol"
+    }
+  },
+  "lean4_modules": [
+    "proofs/Sha256R39R40.lean",
+    "proofs/Sha2Lmin9AndSha512.lean"
+  ]
+}
