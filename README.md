@@ -8,19 +8,19 @@ It depends. Try it! bench-hashes measures the hashes on your computer,
 for each way a program hashes, and draws the answer as a map you open in
 a web browser.
 
-<img src="benchmark-results/AppleM4Max.darwin25/bench-hashes.chart.svg" alt="Hashing one 128 MiB message after a pause on an Apple M4 Max: BLAKE3 multi-core and on one core beside SHA-256, SHA3-256 and SHA-1, in GB/s" width="720">
+<img src="benchmark-results/latest/AMDEPYC925524CoreProcessor/bench-hashes.chart.svg" alt="Hashing one 128 MiB message after a pause on an AMD EPYC 9255: BLAKE3 multi-core and on one core beside SHA-256, SHA3-256 and SHA-1, in GB/s" width="720">
 
 [The overview](https://servil-software-factory.github.io/bench-hashes/) is one page
 for every machine measured: a column per machine, a row per way a program
 hashes, and in each row the hashes' speeds as bars, with how many times
 faster the fastest ran. Each machine's own map, every size, is a click
-away from there; four of the nine:
+away from there; stable latest links for a few representative hosts:
 
-- [Apple M4 Max, macOS](https://servil-software-factory.github.io/bench-hashes/benchmark-results/AppleM4Max.darwin25/bench-hashes.map.html)
-- [AMD EPYC 9255, Linux](https://servil-software-factory.github.io/bench-hashes/benchmark-results/AMDEPYC925524CoreProcessor.linux70038generic/bench-hashes.map.html)
-- [AMD Ryzen 9 3900X, Windows 11](https://servil-software-factory.github.io/bench-hashes/benchmark-results/AMDRyzen93900X12CoreProcessor.windows1126100/bench-hashes.map.html)
-- [Intel i7-12700K, Linux](https://servil-software-factory.github.io/bench-hashes/benchmark-results/12thGenIntelRCoreTMi712700K.linux70042generic/bench-hashes.map.html)
-- [A Linux VM on that Mac](https://servil-software-factory.github.io/bench-hashes/benchmark-results/aarch64.linux618520virt/bench-hashes.map.html)
+- [Apple M6, macOS](https://servil-software-factory.github.io/bench-hashes/benchmark-results/latest/AppleM6/bench-hashes.map.html)
+- [AMD EPYC 9255, Linux](https://servil-software-factory.github.io/bench-hashes/benchmark-results/latest/AMDEPYC925524CoreProcessor/bench-hashes.map.html)
+- [AMD Ryzen 7 9700X, Linux](https://servil-software-factory.github.io/bench-hashes/benchmark-results/latest/AMDRyzen79700X8CoreProcessor/bench-hashes.map.html)
+- [AMD Ryzen 9 3900X, Windows 11](https://servil-software-factory.github.io/bench-hashes/benchmark-results/latest/AMDRyzen93900X12CoreProcessor/bench-hashes.map.html)
+- [Intel Xeon Gold 6330, Linux](https://servil-software-factory.github.io/bench-hashes/benchmark-results/latest/IntelRXeonRGold6330CPU200GHz/bench-hashes.map.html)
 
 ## Release benchmarks
 
@@ -135,7 +135,7 @@ the same cases, so each row's chart shows that call's measured speed here.
 
 ## How fast is b3sum?
 
-<img src="benchmark-results/12thGenIntelRCoreTMi712700K.linux70042generic/b3sum.chart.svg" alt="Hashing a tree of 1000 files on an Intel i7-12700K: b3sum, multi-core and on one thread, beside sha256sum, sha1sum and md5sum, in GB/s" width="720">
+<img src="benchmark-results/latest/AMDEPYC925524CoreProcessor/b3sum.chart.svg" alt="Hashing a tree of 1000 files on an AMD EPYC 9255: b3sum, multi-core and on one thread, beside sha256sum, sha1sum and md5sum, in GB/s" width="720">
 
 `bench-hashes b3sum` times builds of `b3sum`, the BLAKE3 command-line
 tool, as you run it: each run a new process, from its start to its exit.

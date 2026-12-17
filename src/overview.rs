@@ -1325,6 +1325,271 @@ fn results_dirs(results: &Path) -> Vec<std::path::PathBuf> {
     dirs
 }
 
+/// Extract the `# timestamp: YYYY-MM-DD HH:MM:SS UTC` header line from a
+/// samples file, if present. ISO-8601 UTC sorts chronologically.
+/// Validate exact fixed-width `YYYY-MM-DD HH:MM:SS UTC` format so
+/// lexicographic ordering matches chronological ordering and malformed strings
+/// can never outrank a valid timestamp.
+fn is_valid_utc_timestamp(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.len() != 23 || !s.ends_with(" UTC") {
+        return false;
+    }
+    let digit = |i: usize| b[i].is_ascii_digit();
+    digit(0)
+        && digit(1)
+        && digit(2)
+        && digit(3)
+        && b[4] == b'-'
+        && digit(5)
+        && digit(6)
+        && b[7] == b'-'
+        && digit(8)
+        && digit(9)
+        && b[10] == b' '
+        && digit(11)
+        && digit(12)
+        && b[13] == b':'
+        && digit(14)
+        && digit(15)
+        && b[16] == b':'
+        && digit(17)
+        && digit(18)
+}
+
+/// Extract a validated `# timestamp: YYYY-MM-DD HH:MM:SS UTC` header line from
+/// a samples file using bounded header reads (at most 20 lines). Returns
+/// `None` if the file does not exist or has no valid UTC timestamp; panics on
+/// unexpected I/O errors.
+fn samples_timestamp(samples: &Path) -> Option<String> {
+    use std::io::{BufRead as _, BufReader};
+
+    let file = match std::fs::File::open(samples) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(e) => panic!("cannot read {}: {e}", samples.display()),
+    };
+    let mut reader = BufReader::new(file);
+    let mut line = String::new();
+    for _ in 0..20 {
+        line.clear();
+        let n = reader
+            .read_line(&mut line)
+            .unwrap_or_else(|e| panic!("cannot read {}: {e}", samples.display()));
+        if n == 0 {
+            break;
+        }
+        let trimmed = line.trim_end_matches(['\r', '\n']);
+        if let Some(rest) = trimmed.strip_prefix("# timestamp:") {
+            let candidate = rest.trim();
+            return is_valid_utc_timestamp(candidate).then(|| candidate.to_owned());
+        }
+        if !trimmed.starts_with('#') {
+            break;
+        }
+    }
+    None
+}
+
+/// Validate a results directory slug before embedding it in a relative URL.
+fn is_safe_dir_slug(name: &str) -> bool {
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+}
+
+/// Deterministic kernel-free aliases under `benchmark-results/latest/<cpu>/`:
+/// for each CPU directory prefix (the segment before `.`), select the newest
+/// run per artifact by validated `# timestamp:` (tie-breaking by directory
+/// name; runs with a valid timestamp always rank ahead of runs without one):
+/// - `bench-hashes.chart.svg` and `b3sum.chart.svg`: exact copies (~3 KiB each)
+///   so GitHub READMEs and GitHub Pages render directly with no symlink issues.
+/// - `bench-hashes.map.html`: a small static redirect to the newest run's map
+///   (`../../<newest-dir>/bench-hashes.map.html`) so large map HTML is not copied.
+pub fn latest_files(results: &Path) -> std::collections::BTreeMap<(String, &'static str), Vec<u8>> {
+    use std::collections::BTreeMap;
+
+    let mut best: BTreeMap<(String, &'static str), (Option<String>, String, std::path::PathBuf)> =
+        BTreeMap::new();
+    let mut seen_folded: BTreeMap<String, String> = BTreeMap::new();
+
+    for dir in results_dirs(results) {
+        let Some(dir_name) = dir.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        assert!(
+            is_safe_dir_slug(dir_name),
+            "unsafe results directory name for latest alias URL: {dir_name:?}"
+        );
+        let machine_key = dir_name.split('.').next().unwrap_or(dir_name).to_owned();
+        if machine_key.is_empty() || machine_key.eq_ignore_ascii_case("latest") {
+            continue;
+        }
+        let folded = machine_key.to_ascii_lowercase();
+        if let Some(prev) = seen_folded.get(&folded) {
+            assert_eq!(
+                prev,
+                &machine_key,
+                "case-colliding CPU alias keys in {}: {prev:?} vs {machine_key:?}",
+                results.display()
+            );
+        } else {
+            seen_folded.insert(folded, machine_key.clone());
+        }
+
+        let hash_ts = samples_timestamp(&dir.join("bench-hashes.samples.tsv"));
+        let b3_ts = samples_timestamp(&dir.join("b3sum.samples.tsv"));
+
+        for (artifact, ts) in [
+            ("bench-hashes.chart.svg", &hash_ts),
+            ("b3sum.chart.svg", &b3_ts),
+            ("bench-hashes.map.html", &hash_ts),
+        ] {
+            if !dir.join(artifact).exists() {
+                continue;
+            }
+            let key = (machine_key.clone(), artifact);
+            let candidate = (ts.clone(), dir_name.to_owned(), dir.clone());
+            let replace = match best.get(&key) {
+                None => true,
+                Some((cur_ts, cur_name, _)) => (&candidate.0, &candidate.1) > (cur_ts, cur_name),
+            };
+            if replace {
+                best.insert(key, candidate);
+            }
+        }
+    }
+
+    let mut out = BTreeMap::new();
+    for ((machine_key, artifact), (_, dir_name, dir_path)) in best {
+        let bytes = if artifact == "bench-hashes.map.html" {
+            let target = format!("../../{dir_name}/bench-hashes.map.html");
+            let esc = escape(&target);
+            format!(
+                "<!doctype html>\n<meta charset=\"utf-8\">\n<meta http-equiv=\"refresh\" content=\"0;url={esc}\">\n<link rel=\"canonical\" href=\"{esc}\">\n<title>Latest bench-hashes map — {machine}</title>\n<p>Redirecting to the latest map: <a href=\"{esc}\">{esc}</a>.</p>\n",
+                machine = escape(&machine_key)
+            )
+            .into_bytes()
+        } else {
+            std::fs::read(dir_path.join(artifact))
+                .unwrap_or_else(|e| panic!("cannot read {}/{artifact}: {e}", dir_path.display()))
+        };
+        out.insert((machine_key, artifact), bytes);
+    }
+    out
+}
+
+/// Write `results/latest/<cpu>/...` to match `latest_files(results)` and prune
+/// stale entries inside `results/latest/`. Refuses symlinks and fails fast on
+/// any filesystem error so stale aliases can never survive silently.
+pub fn sync_latest(results: &Path) {
+    let want = latest_files(results);
+    let latest = results.join("latest");
+    match std::fs::symlink_metadata(&latest) {
+        Ok(meta) => {
+            assert!(
+                !meta.file_type().is_symlink() && meta.is_dir(),
+                "{} must be a real directory, not a symlink or file",
+                latest.display()
+            );
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => panic!("cannot stat {}: {e}", latest.display()),
+    }
+    if want.is_empty() {
+        if latest.exists() {
+            std::fs::remove_dir_all(&latest)
+                .unwrap_or_else(|e| panic!("cannot remove {}: {e}", latest.display()));
+        }
+        return;
+    }
+
+    let mut expected_paths = std::collections::BTreeSet::new();
+    for ((machine_key, artifact), bytes) in &want {
+        let dir = latest.join(machine_key);
+        match std::fs::symlink_metadata(&dir) {
+            Ok(meta) => assert!(
+                !meta.file_type().is_symlink() && meta.is_dir(),
+                "{} must be a real directory",
+                dir.display()
+            ),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                std::fs::create_dir_all(&dir)
+                    .unwrap_or_else(|e| panic!("cannot create {}: {e}", dir.display()));
+            }
+            Err(e) => panic!("cannot stat {}: {e}", dir.display()),
+        }
+        let path = dir.join(artifact);
+        if let Ok(meta) = std::fs::symlink_metadata(&path) {
+            assert!(
+                !meta.file_type().is_symlink() && meta.is_file(),
+                "{} must be a regular file",
+                path.display()
+            );
+        }
+        if std::fs::read(&path).ok().as_deref() != Some(bytes.as_slice()) {
+            std::fs::write(&path, bytes)
+                .unwrap_or_else(|e| panic!("cannot write {}: {e}", path.display()));
+        }
+        expected_paths.insert(path);
+    }
+
+    for entry in std::fs::read_dir(&latest)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", latest.display()))
+    {
+        let entry =
+            entry.unwrap_or_else(|e| panic!("cannot read entry in {}: {e}", latest.display()));
+        let p = entry.path();
+        let ft = entry
+            .file_type()
+            .unwrap_or_else(|e| panic!("cannot stat {}: {e}", p.display()));
+        assert!(
+            !ft.is_symlink(),
+            "refusing to traverse or prune symlink {}",
+            p.display()
+        );
+        if ft.is_dir() {
+            for f in
+                std::fs::read_dir(&p).unwrap_or_else(|e| panic!("cannot read {}: {e}", p.display()))
+            {
+                let f = f.unwrap_or_else(|e| panic!("cannot read entry in {}: {e}", p.display()));
+                let fp = f.path();
+                let fft = f
+                    .file_type()
+                    .unwrap_or_else(|e| panic!("cannot stat {}: {e}", fp.display()));
+                assert!(
+                    !fft.is_symlink(),
+                    "refusing to prune symlink {}",
+                    fp.display()
+                );
+                if !expected_paths.contains(&fp) {
+                    if fft.is_dir() {
+                        std::fs::remove_dir_all(&fp)
+                            .unwrap_or_else(|e| panic!("cannot remove {}: {e}", fp.display()));
+                    } else {
+                        std::fs::remove_file(&fp)
+                            .unwrap_or_else(|e| panic!("cannot remove {}: {e}", fp.display()));
+                    }
+                }
+            }
+            if std::fs::read_dir(&p)
+                .unwrap_or_else(|e| panic!("cannot read {}: {e}", p.display()))
+                .next()
+                .is_none()
+            {
+                std::fs::remove_dir(&p)
+                    .unwrap_or_else(|e| panic!("cannot remove {}: {e}", p.display()));
+            }
+        } else if !expected_paths.contains(&p) {
+            std::fs::remove_file(&p)
+                .unwrap_or_else(|e| panic!("cannot remove {}: {e}", p.display()));
+        }
+    }
+}
+
 /// After a run into `directory` (`benchmark-results/<machine>`): redraw
 /// the overview beside it, `index.html` in the directory above the
 /// results, so a run keeps the front page current. A machine whose last
@@ -1354,13 +1619,18 @@ pub fn refresh(directory: &Path) {
         .collect();
     std::fs::write(&index, html(&rows))
         .unwrap_or_else(|e| panic!("cannot write {}: {e}", index.display()));
+    sync_latest(results);
     println!("# Overview (HTML) is in \"{}\" .", index.display());
 }
 
 /// `bench-hashes overview OUT.html RESULTS`: write the page from every
 /// results directory under RESULTS (`benchmark-results`), and print its
-/// text. The test the_index_is_the_overview_of_the_published_runs keeps
-/// the repository's index.html equal to this command's output.
+/// text. When `OUT.html` lives beside `RESULTS` (the site root, e.g.
+/// `index.html` beside `benchmark-results`), also synchronize
+/// `RESULTS/latest/<cpu>/` so charts and map links cannot drift; writing
+/// `OUT.html` elsewhere leaves `RESULTS` untouched. The tests
+/// `the_index_is_the_overview_of_the_published_runs` and
+/// `the_latest_aliases_match_the_newest_published_runs` keep both in sync.
 pub fn command(args: &[String]) {
     let usage =
         "usage: bench-hashes overview OUT.html RESULTS (the directory of results directories)";
@@ -1372,6 +1642,9 @@ pub fn command(args: &[String]) {
     let rows = rows(results, base);
     std::fs::write(out, html(&rows))
         .unwrap_or_else(|e| panic!("cannot write {}: {e}", out.display()));
+    if results.parent().unwrap_or(Path::new("")) == base {
+        sync_latest(results);
+    }
     print!("{}", text(&rows));
     println!("# Overview (HTML) is in \"{}\" .", out.display());
 }
@@ -1688,6 +1961,160 @@ mod tests {
             have == want,
             "index.html is stale: run `bench-hashes overview index.html benchmark-results`"
         );
+    }
+
+    /// `benchmark-results/latest/<cpu>/` cannot drift from the newest runs:
+    /// `bench-hashes overview index.html benchmark-results` keeps it in sync.
+    #[test]
+    fn the_latest_aliases_match_the_newest_published_runs() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let results = root.join("benchmark-results");
+        let want = latest_files(&results);
+        let latest = results.join("latest");
+        let latest_meta = std::fs::symlink_metadata(&latest).expect(
+            "benchmark-results/latest is missing: run `bench-hashes overview index.html benchmark-results`",
+        );
+        assert!(
+            !latest_meta.file_type().is_symlink() && latest_meta.is_dir(),
+            "benchmark-results/latest must be a real directory"
+        );
+
+        let mut actual = std::collections::BTreeMap::new();
+        for entry in std::fs::read_dir(&latest).expect("read latest") {
+            let entry = entry.expect("entry");
+            let p = entry.path();
+            let ft = entry.file_type().expect("file type");
+            assert!(
+                !ft.is_symlink() && ft.is_dir(),
+                "unexpected non-directory or symlink in latest: {}",
+                p.display()
+            );
+            let cpu = p.file_name().unwrap().to_str().unwrap().to_owned();
+            let mut count = 0usize;
+            for f in std::fs::read_dir(&p).expect("read cpu dir") {
+                let f = f.expect("file");
+                let fp = f.path();
+                let fft = f.file_type().expect("file type");
+                assert!(
+                    !fft.is_symlink() && fft.is_file(),
+                    "unexpected non-file or symlink in latest: {}",
+                    fp.display()
+                );
+                let name = fp.file_name().unwrap().to_str().unwrap().to_owned();
+                let bytes = std::fs::read(&fp).expect("read file");
+                actual.insert((cpu.clone(), name), bytes);
+                count += 1;
+            }
+            assert!(
+                count > 0,
+                "unexpected empty directory in latest: {}",
+                p.display()
+            );
+        }
+        let expected: std::collections::BTreeMap<(String, String), Vec<u8>> = want
+            .into_iter()
+            .map(|((cpu, art), bytes)| ((cpu, art.to_owned()), bytes))
+            .collect();
+        assert_eq!(
+            actual.keys().collect::<Vec<_>>(),
+            expected.keys().collect::<Vec<_>>(),
+            "benchmark-results/latest files drifted: run `bench-hashes overview index.html benchmark-results`"
+        );
+        for (k, want_bytes) in &expected {
+            assert_eq!(
+                actual.get(k),
+                Some(want_bytes),
+                "benchmark-results/latest/{}/{} is stale: run `bench-hashes overview index.html benchmark-results`",
+                k.0,
+                k.1
+            );
+        }
+    }
+
+    /// `sync_latest` picks the newest validated `# timestamp:` even when its
+    /// directory name sorts earlier, ignores malformed timestamps, tie-breaks
+    /// equal timestamps deterministically by directory name, keeps artifacts
+    /// independent across runs, and prunes stale files and CPU directories.
+    #[test]
+    fn sync_latest_picks_newest_timestamp_and_prunes_stale_entries() {
+        let dir = std::env::temp_dir().join(format!("overview-latest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let results = dir.join("benchmark-results");
+        let old = results.join("TestCPU.z_older");
+        let new = results.join("TestCPU.a_newer");
+        let malformed = results.join("TestCPU.z_malformed");
+        let tie_a = results.join("TieCPU.a");
+        let tie_b = results.join("TieCPU.b");
+        for d in [&old, &new, &malformed, &tie_a, &tie_b] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::write(
+            old.join("bench-hashes.samples.tsv"),
+            "# bench-hashes samples v10\n# timestamp: 2026-11-13 18:00:00 UTC\n",
+        )
+        .unwrap();
+        std::fs::write(old.join("bench-hashes.chart.svg"), "<svg>old</svg>").unwrap();
+        std::fs::write(old.join("bench-hashes.map.html"), "<html>old</html>").unwrap();
+        std::fs::write(
+            old.join("b3sum.samples.tsv"),
+            "# bench-hashes samples v10\n# timestamp: 2026-11-20 10:00:00 UTC\n",
+        )
+        .unwrap();
+        std::fs::write(old.join("b3sum.chart.svg"), "<svg>b3-only-on-old</svg>").unwrap();
+
+        std::fs::write(
+            new.join("bench-hashes.samples.tsv"),
+            "# bench-hashes samples v10\n# timestamp: 2026-12-13 14:00:00 UTC\n",
+        )
+        .unwrap();
+        std::fs::write(new.join("bench-hashes.chart.svg"), "<svg>new</svg>").unwrap();
+        std::fs::write(new.join("bench-hashes.map.html"), "<html>new</html>").unwrap();
+
+        std::fs::write(
+            malformed.join("bench-hashes.samples.tsv"),
+            "# bench-hashes samples v10\n# timestamp: 9999-not-a-timestamp\n",
+        )
+        .unwrap();
+        std::fs::write(malformed.join("bench-hashes.chart.svg"), "<svg>bad</svg>").unwrap();
+
+        for (d, body) in [(&tie_a, "<svg>tie-a</svg>"), (&tie_b, "<svg>tie-b</svg>")] {
+            std::fs::write(
+                d.join("bench-hashes.samples.tsv"),
+                "# bench-hashes samples v10\n# timestamp: 2026-12-01 00:00:00 UTC\n",
+            )
+            .unwrap();
+            std::fs::write(d.join("bench-hashes.chart.svg"), body).unwrap();
+        }
+
+        std::fs::create_dir_all(results.join("latest/StaleCPU")).unwrap();
+        std::fs::write(
+            results.join("latest/StaleCPU/bench-hashes.chart.svg"),
+            "stale",
+        )
+        .unwrap();
+        std::fs::create_dir_all(results.join("latest/TestCPU")).unwrap();
+        std::fs::write(results.join("latest/TestCPU/stray.txt"), "stray").unwrap();
+
+        sync_latest(&results);
+
+        assert_eq!(
+            std::fs::read_to_string(results.join("latest/TestCPU/bench-hashes.chart.svg")).unwrap(),
+            "<svg>new</svg>"
+        );
+        assert_eq!(
+            std::fs::read_to_string(results.join("latest/TestCPU/b3sum.chart.svg")).unwrap(),
+            "<svg>b3-only-on-old</svg>"
+        );
+        let map =
+            std::fs::read_to_string(results.join("latest/TestCPU/bench-hashes.map.html")).unwrap();
+        assert!(map.contains("../../TestCPU.a_newer/bench-hashes.map.html"));
+        assert_eq!(
+            std::fs::read_to_string(results.join("latest/TieCPU/bench-hashes.chart.svg")).unwrap(),
+            "<svg>tie-b</svg>"
+        );
+        assert!(!results.join("latest/StaleCPU").exists());
+        assert!(!results.join("latest/TestCPU/stray.txt").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A run redraws the overview above its results directory, and leaves
