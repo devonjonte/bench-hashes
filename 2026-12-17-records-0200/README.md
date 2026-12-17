@@ -22,11 +22,14 @@ crowd run.
   `benchmark` and `crowd` jobs of both Macs and the M4's `b3sum` job. The
   M6's first `b3sum` job stopped in `tools/b3sum-contenders.py` before
   timing (bench-hashes #332); its rerun measured with bench-hashes
-  `0121d429`, a commit that did not land, and is kept here only.
+  `0121d429`, a commit that did not land, and is kept here only. With
+  the fix on `next` (`a31f4fd6`), job
+  `20261217T190932Z-devon-b3sum-0170-m6-landed` ran against that commit:
+  published.
 - `scripts/assemble.sh` built each published folder from its three runs.
 
 **Verdict.** All runs read quiet. Six machines have 0.20.0 records: the AMD
 EPYC 9255, Ryzen 7 9700X and EPYC 7443, the Intel Xeon Gold 6330, the
-Apple M6 (library and crowd) and the Apple M4.
+Apple M6 and the Apple M4.
 
-**Posted.** https://github.com/servil-software-factory/bench-hashes/pull/333
+**Posted.** https://github.com/servil-software-factory/bench-hashes/pull/333 (landed, `0613203d`); the M6's b3sum record in the pull request that follows it.
