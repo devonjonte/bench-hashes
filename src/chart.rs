@@ -139,8 +139,14 @@ fn draw(file: &SamplesFile, title: &str, mut bars: Vec<Bar>) -> String {
     // Machine- and human-readable provenance comment so detached copies remain
     // traceable back to the exact commits and reproduction instructions.
     svg.push_str("<!-- ssf-provenance:\n");
+    // A comment may hold no `--`: every run of hyphens is spaced apart
+    // (one pass leaves `- --` of three).
     for line in &footer {
-        writeln!(svg, "  {}", line.replace("--", "- -")).unwrap();
+        let mut line = line.to_string();
+        while line.contains("--") {
+            line = line.replace("--", "- -");
+        }
+        writeln!(svg, "  {line}").unwrap();
     }
     svg.push_str("  reproduce: https://github.com/servil-software-factory/bench-hashes (README.md & METHODOLOGY.md)\n");
     svg.push_str("-->\n");
@@ -309,7 +315,7 @@ mod tests {
             format!("{key}\tsolo\tIdleOneMessage\t128 MiB\tB\t{ns}/134217728,{ns}/134217728\t1,2\t-\t-\t-\t-\n")
         };
         let text = format!(
-            "{}\n# timestamp: 2026-10-02 12:00:00 UTC\n# bench-hashes version: 0.13.0+abc\n# bench-hashes source: https://github.com/johnservil/bench-hashes\n# git commit: 0123456789abcdef0123456789abcdef01234567\n# git clean status: clean\n# blake3-servil version: 0.8.0+b3c5\n# rust compiler: rustc 1.0.0\n# build target: x86_64-unknown-linux-gnu\n# cpu type: Test CPU\n# cpu count: 4\n# os type: linux1\n# source blake3-servil-st: blake3-servil; source https://github.com/johnservil/BLAKE3; commit b5b988d8982bea9490c38c79ec4b8c5c2428270c; clean\n# power: n/a\n# load: quiet\n{}\n{}{}{}",
+            "{}\n# timestamp: 2026-10-02 12:00:00 UTC\n# bench-hashes version: 0.13.0+abc\n# bench-hashes source: https://github.com/johnservil/bench-hashes\n# git commit: 0123456789abcdef0123456789abcdef01234567\n# git clean status: clean\n# blake3-servil version: 0.8.0+b3c5\n# rust compiler: rustc 1.0.0\n# build target: x86_64-unknown-linux-gnu\n# cpu type: Test---CPU\n# cpu count: 4\n# os type: linux1\n# source blake3-servil-st: blake3-servil; source https://github.com/johnservil/BLAKE3; commit b5b988d8982bea9490c38c79ec4b8c5c2428270c; clean\n# power: n/a\n# load: quiet\n{}\n{}{}{}",
             super::super::SAMPLES_VERSION,
             super::super::SAMPLES_COLUMNS,
             row("blake3-servil-mt", 10_000_000),
@@ -329,7 +335,7 @@ mod tests {
         );
         // Its record, drawn in the image (bench-hashes #103).
         for line in [
-            "Test CPU, 4 CPUs, linux1 · measured 2026-10-02 12:00:00 UTC",
+            "Test---CPU, 4 CPUs, linux1 · measured 2026-10-02 12:00:00 UTC",
             "bench-hashes 0.13.0 · github.com/johnservil/bench-hashes at 0123456789abcdef0123456789abcdef01234567 · clean",
             "BLAKE3-Servil 0.8.0+b3c5 · github.com/johnservil/BLAKE3 at b5b988d8982bea9490c38c79ec4b8c5c2428270c · clean",
             "rustc 1.0.0 · x86_64-unknown-linux-gnu",
@@ -337,6 +343,19 @@ mod tests {
             assert!(svg.contains(&format!(">{line}</text>")), "{line}\n{svg}");
         }
         assert!(svg.contains("<!-- ssf-provenance:"), "{svg}");
+        // The comment is well-formed XML whatever a line holds: no `--`
+        // inside it, though the CPU's name has three hyphens in a row.
+        let comment = svg
+            .split("<!--")
+            .nth(1)
+            .unwrap()
+            .split("-->")
+            .next()
+            .unwrap();
+        assert!(
+            comment.contains("Test- - -CPU") && !comment.contains("--"),
+            "{comment}"
+        );
         assert!(
             svg.contains("reproduce: https://github.com/servil-software-factory/bench-hashes"),
             "{svg}"
