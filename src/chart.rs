@@ -136,6 +136,14 @@ fn draw(file: &SamplesFile, title: &str, mut bars: Vec<Bar>) -> String {
     let height = head + bars.len() as f64 * (BAR + GAP) + 18.0 + 15.0 * footer.len() as f64;
     let mut svg = String::new();
     writeln!(svg, r#"<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{height}" viewBox="0 0 {WIDTH} {height}" font-family="{FONT}">"#).unwrap();
+    // Machine- and human-readable provenance comment so detached copies remain
+    // traceable back to the exact commits and reproduction instructions.
+    svg.push_str("<!-- ssf-provenance:\n");
+    for line in &footer {
+        writeln!(svg, "  {}", line.replace("--", "- -")).unwrap();
+    }
+    svg.push_str("  reproduce: https://github.com/servil-software-factory/bench-hashes (README.md & METHODOLOGY.md)\n");
+    svg.push_str("-->\n");
     writeln!(
         svg,
         r##"<rect width="{WIDTH}" height="{height}" fill="#ffffff"/>"##
@@ -328,5 +336,10 @@ mod tests {
         ] {
             assert!(svg.contains(&format!(">{line}</text>")), "{line}\n{svg}");
         }
+        assert!(svg.contains("<!-- ssf-provenance:"), "{svg}");
+        assert!(
+            svg.contains("reproduce: https://github.com/servil-software-factory/bench-hashes"),
+            "{svg}"
+        );
     }
 }
