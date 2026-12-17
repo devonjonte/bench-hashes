@@ -1,0 +1,60 @@
+=== A. last line cut short, two good records before it
+REPAIRED notebook: $W/home/.local/share/git-bolt/notebook/aa.tsv: kept 2 record(s), dropped 1 line(s) (its last line cut short); the damaged file is unchanged at $W/home/.local/share/git-bolt/notebook/aa.tsv.damaged-1
+exit=0
+backup identical: yes; modes: file 600 backup 600; records now: 2
+--- second run:
+PASS notebook: $W/home/.local/share/git-bolt/notebook (every file loads; nothing to repair)
+exit=0
+aa.tsv aa.tsv.damaged-1 
+=== B. emptied
+REPAIRED notebook: $W/home/.local/share/git-bolt/notebook/0b.tsv: kept 0 record(s), dropped 0 line(s) (an empty file); the damaged file is unchanged at $W/home/.local/share/git-bolt/notebook/0b.tsv.damaged-1
+exit=0
+file now: # git-bolt-notebook-v1| backup bytes: 0
+=== C. unreadable (mode 000)
+FAIL notebook: open notebook $W/home/.local/share/git-bolt/notebook/cc.tsv: Permission denied (os error 13) (owner uid 1001, mode 0000); nothing in it was changed
+git-bolt: error: doctor --repair left one or more Notebook files as they were (see above)
+exit=1
+mode still: 0; files: cc.tsv 
+=== D. one Git ID under two digests
+FAIL notebook: notebook $W/home/.local/share/git-bolt/notebook/dd.tsv: line 3: one Git ID under two records: commit dd00000000000000000000000000000000000001 blake3:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1 and commit dd00000000000000000000000000000000000001 blake3:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+git-bolt: error: doctor --repair left one or more Notebook files as they were (see above)
+exit=1
+unchanged: yes; files: dd.tsv 
+=== E. a conflicting pair AFTER a cut line and garbage (pair must still win)
+FAIL notebook: notebook $W/home/.local/share/git-bolt/notebook/ee.tsv: line 4: one Git ID under two records: commit ee00000000000000000000000000000000000001 blake3:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1 and blob ee00000000000000000000000000000000000001 blake3:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+git-bolt: error: doctor --repair left one or more Notebook files as they were (see above)
+exit=1
+unchanged: yes; files: ee.tsv 
+=== F. the shard is a symlink to a damaged file elsewhere
+FAIL notebook: refusing to read symlinked notebook $W/home/.local/share/git-bolt/notebook/f0.tsv (owner uid 1001, mode 0777); nothing in it was changed
+git-bolt: error: doctor --repair left one or more Notebook files as they were (see above)
+exit=1
+victim: junk; files: f0.tsv 
+=== G. the first backup names are taken: a symlink to a victim file, and a directory
+REPAIRED notebook: $W/home/.local/share/git-bolt/notebook/1a.tsv: kept 0 record(s), dropped 0 line(s) (an empty file); the damaged file is unchanged at $W/home/.local/share/git-bolt/notebook/1a.tsv.damaged-3
+exit=0
+victim: precious; files: 1a.tsv 1a.tsv.damaged-1 1a.tsv.damaged-2 1a.tsv.damaged-3 
+=== H. control bytes in a dropped line and in the file (nothing of them may reach the terminal)
+REPAIRED notebook: $W/home/.local/share/git-bolt/notebook/2b.tsv: kept 1 record(s), dropped 2 line(s) (lines that are no record); the damaged file is unchanged at $W/home/.local/share/git-bolt/notebook/2b.tsv.damaged-1
+exit=0
+escape bytes in output: 0
+=== I. the directory cannot be written (no backup possible)
+FAIL notebook: open lock $W/home/.local/share/git-bolt/notebook/.notebook.lock: Permission denied (os error 13) (hint: set GIT_BOLT_NOTEBOOK=<writable-dir>, set GIT_BOLT_NO_NOTEBOOK=1, or run `git bolt disable`)
+git-bolt: error: doctor --repair left one or more Notebook files as they were (see above)
+exit=1
+file bytes: 0
+=== J. a flat one-file Notebook through GIT_BOLT_NOTEBOOK
+REPAIRED notebook: $W/flat.tsv: kept 1 record(s), dropped 1 line(s) (its last line cut short); the damaged file is unchanged at $W/flat.tsv.damaged-1
+exit=0
+flat records: 1; beside it: flat.tsv flat.tsv.damaged-1 
+=== K. three shards: one cut, one conflicting, one sound
+REPAIRED notebook: $W/home/.local/share/git-bolt/notebook/61.tsv: kept 0 record(s), dropped 1 line(s) (its last line cut short); the damaged file is unchanged at $W/home/.local/share/git-bolt/notebook/61.tsv.damaged-1
+FAIL notebook: notebook $W/home/.local/share/git-bolt/notebook/62.tsv: line 3: one Git ID under two records: commit 6200000000000000000000000000000000000001 blake3:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1 and commit 6200000000000000000000000000000000000001 blake3:cccccccccccccccccccccccccccccccccccccccccc
+git-bolt: error: doctor --repair left one or more Notebook files as they were (see above)
+exit=1
+sound shard untouched: yes; files: 61.tsv 61.tsv.damaged-1 62.tsv 63.tsv 
+=== L. extra arguments
+exit=1 git-bolt: error: unknown option for doctor: --repair
+=== M. no Notebook at all
+PASS notebook: $W/home/.local/share/git-bolt/notebook (every file loads; nothing to repair)
+exit=0
