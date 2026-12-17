@@ -1,0 +1,25 @@
+$ (cd /Users/benchrunner/checkouts/fork && git fetch --quiet --prune origin)
+$ (cd /Users/benchrunner/checkouts/fork && git fetch --quiet origin +refs/pull/*/head:refs/remotes/origin/pr/*)
+$ (cd /Users/benchrunner/checkouts/fork && git checkout --quiet --force --detach b11ce5e5f98016088c3c23edce871816207e6ec9)
+$ (cd /Users/benchrunner/checkouts/fork && git rev-parse HEAD)
+$ (cd /Users/benchrunner/checkouts/fork && git clean -ffd --quiet)
+$ (cd /Users/benchrunner/checkouts/bench && git fetch --quiet --prune origin)
+$ (cd /Users/benchrunner/checkouts/bench && git fetch --quiet origin +refs/pull/*/head:refs/remotes/origin/pr/*)
+$ (cd /Users/benchrunner/checkouts/bench && git checkout --quiet --force --detach db59aef1001584d75bd53eddffcc211f3c6b6ff7)
+$ (cd /Users/benchrunner/checkouts/bench && git rev-parse HEAD)
+$ (cd /Users/benchrunner/checkouts/bench && git clean -ffd --quiet)
+$ (cd /Users/benchrunner/checkouts/b3sum && git fetch --quiet --prune origin)
+$ (cd /Users/benchrunner/checkouts/b3sum && git fetch --quiet origin +refs/pull/*/head:refs/remotes/origin/pr/*)
+$ (cd /Users/benchrunner/checkouts/b3sum && git checkout --quiet --force --detach d97d55c38cb2381fb5345dcad4eab75b28d8f279)
+$ (cd /Users/benchrunner/checkouts/b3sum && git rev-parse HEAD)
+$ (cd /Users/benchrunner/checkouts/b3sum && git clean -ffd --quiet)
+$ (cd /Users/benchrunner/checkouts/bench && /Library/Frameworks/Python.framework/Versions/3.14/bin/python3.14 tools/b3sum-contenders.py /Users/benchrunner/checkouts/b3sum /Users/benchrunner/b3sum-contenders d97d55c38cb2381fb5345dcad4eab75b28d8f279)
+Traceback (most recent call last):
+  File "/Users/benchrunner/checkouts/bench/tools/b3sum-contenders.py", line 173, in <module>
+    main()
+    ~~~~^^
+  File "/Users/benchrunner/checkouts/bench/tools/b3sum-contenders.py", line 144, in main
+    official_src = sorted(glob.glob(os.path.join(cargo_home, "registry", "src", "*", f"b3sum-{OFFICIAL}")))[0]
+                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^
+IndexError: list index out of range
+runner: CalledProcessError: Command '['/Library/Frameworks/Python.framework/Versions/3.14/bin/python3.14', 'tools/b3sum-contenders.py', '/Users/benchrunner/checkouts/b3sum', '/Users/benchrunner/b3sum-contenders', 'd97d55c38cb2381fb5345dcad4eab75b28d8f279']' returned non-zero exit status 1.

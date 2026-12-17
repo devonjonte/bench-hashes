@@ -1,0 +1,72 @@
+bench-hashes b3sum: how long b3sum takes to hash files, from its start to its exit
+
+machine:   AMD EPYC 7443 24-Core Processor, 96 CPUs, linux7.0.0-42-generic
+files on:  ext4 (/dev/md0 on /)
+load:      quiet: other programs kept 0.00 CPUs busy on average, 0.07 in the busiest window
+runs:      15 rounds, each contender once on each input in each
+layouts:   official: 1 distinct build digest across 15 rounds (repeated runs of one binary, not distinct link layouts); official-1-thread: 1 distinct build digest across 15 rounds (repeated runs of one binary, not distinct link layouts); b3sum: 1 distinct build digest across 15 rounds (repeated runs of one binary, not distinct link layouts); b3sum-1-thread: 1 distinct build digest across 15 rounds (repeated runs of one binary, not distinct link layouts); sha256sum: 1 distinct build digest across 15 rounds (repeated runs of one binary, not distinct link layouts); sha1sum: 1 distinct build digest across 15 rounds (repeated runs of one binary, not distinct link layouts); md5sum: 1 distinct build digest across 15 rounds (repeated runs of one binary, not distinct link layouts)
+
+contenders:
+  official       /home/devon/work-refresh-0200/b3sum-contenders-0170/b3sum-official-1.8.7    (b3sum 1.8.7, blake3 e77a1ed7f8f190b5)
+  official-1-thread /home/devon/work-refresh-0200/b3sum-contenders-0170/b3sum-official-1.8.7 --num-threads 1   (b3sum 1.8.7, blake3 e77a1ed7f8f190b5)
+  b3sum          /home/devon/work-refresh-0200/b3sum-contenders-0170/b3sum-d97d55c    (b3sums 0.17.0+3f2bc1856a8bf17172a976210124a4f23206cf84, blake3 eb5c7d34425bfb2c)
+  b3sum-1-thread /home/devon/work-refresh-0200/b3sum-contenders-0170/b3sum-d97d55c --num-threads 1   (b3sums 0.17.0+3f2bc1856a8bf17172a976210124a4f23206cf84, blake3 eb5c7d34425bfb2c)
+  sha256sum      /usr/lib/cargo/bin/coreutils/sha256sum    (sha256sum (uutils coreutils) 0.10.0, blake3 629d1cdf1e78db9e)
+  sha1sum        /usr/lib/cargo/bin/coreutils/sha1sum    (sha1sum (uutils coreutils) 0.10.0, blake3 629d1cdf1e78db9e)
+  md5sum         /usr/lib/cargo/bin/coreutils/md5sum    (md5sum (uutils coreutils) 0.10.0, blake3 629d1cdf1e78db9e)
+
+Files in the page cache (warm: read moments before)
+mean time per run, lower is better; xN: against official, the ratio judged (the geometric mean of the rounds' ratios), marked slower or faster where the rounds' pairs say so (every cell judged at once, beyond 5%)
+input                            official              official-1-thread                  b3sum                              b3sum-1-thread                     sha256sum                           sha1sum                             md5sum
+4 KiB                            3.85 ms               1.39 ms x0.357 faster              886 μs x0.219 faster               914 μs x0.233 faster               3.67 ms x0.946                      3.44 ms x0.872                      3.55 ms x0.916
+64 KiB                           3.29 ms               1.08 ms x0.329 faster              671 μs x0.203 faster               758 μs x0.231 faster               2.85 ms x0.860 faster               2.69 ms x0.808 faster               2.95 ms x0.887 faster
+1 MiB                            3.48 ms 0.301 GB/s    1.30 ms 0.804 GB/s x0.375 faster   925 μs 1.13 GB/s x0.266 faster     1.02 ms 1.03 GB/s x0.293 faster    3.23 ms 0.325 GB/s x0.923 faster    3.16 ms 0.332 GB/s x0.904 faster    4.30 ms 0.244 GB/s x1.236 slower
+16 MiB                           4.10 ms 4.09 GB/s     5.62 ms 2.98 GB/s x1.376 slower    2.22 ms 7.55 GB/s x0.541 faster    5.42 ms 3.09 GB/s x1.320 slower    13.2 ms 1.27 GB/s x3.237 slower     12.7 ms 1.32 GB/s x3.106 slower     29.9 ms 0.561 GB/s x7.337 slower
+256 MiB                          11.2 ms 23.9 GB/s     78.8 ms 3.41 GB/s x7.083 slower    7.69 ms 34.9 GB/s x0.690 faster    78.6 ms 3.42 GB/s x7.063 slower    175 ms 1.53 GB/s x15.826 slower     167 ms 1.61 GB/s x15.027 slower     443 ms 0.606 GB/s x40.011 slower
+1 GiB                            26.7 ms 40.3 GB/s     306 ms 3.51 GB/s x11.720 slower    18.0 ms 59.7 GB/s x0.690 faster    305 ms 3.53 GB/s x11.660 slower    678 ms 1.58 GB/s x26.030 slower     642 ms 1.67 GB/s x24.641 slower     1.75 s 0.615 GB/s x67.018 slower
+1000 x 16 KiB                    34.8 ms 0.470 GB/s    20.4 ms 0.805 GB/s x0.585 faster   5.22 ms 3.14 GB/s x0.150 faster    14.3 ms 1.15 GB/s x0.411 faster    25.1 ms 0.652 GB/s x0.722 faster    24.8 ms 0.661 GB/s x0.713 faster    41.9 ms 0.391 GB/s x1.205 slower
+1000 x 16 KiB, a process each    3.01 s 0.00544 GB/s   945 ms 0.0173 GB/s x0.314 faster   532 ms 0.0308 GB/s x0.177 faster   596 ms 0.0275 GB/s x0.198 faster   2.15 s 0.00763 GB/s x0.713 faster   2.14 s 0.00764 GB/s x0.712 faster   2.17 s 0.00756 GB/s x0.719 faster
+mixed tree, 1000 files, 74 MiB   46.8 ms 1.66 GB/s     37.8 ms 2.06 GB/s x0.806 faster    7.99 ms 9.73 GB/s x0.170 faster    40.4 ms 1.92 GB/s x0.861 faster    65.9 ms 1.18 GB/s x1.406 slower     62.4 ms 1.25 GB/s x1.332 slower     143 ms 0.543 GB/s x3.054 slower
+16 x 64 MiB                      35.6 ms 30.2 GB/s     310 ms 3.47 GB/s x8.919 slower     18.3 ms 58.6 GB/s x0.530 faster    308 ms 3.49 GB/s x8.884 slower     684 ms 1.57 GB/s x19.807 slower     648 ms 1.66 GB/s x18.752 slower     1.75 s 0.614 GB/s x50.649 slower
+
+CPUs busy (CPU time over wall time) and peak memory, medians
+input                            official               official-1-thread     b3sum                  b3sum-1-thread        sha256sum           sha1sum             md5sum
+4 KiB                            4.05 CPUs, 18 MiB      0.97 CPUs, 18 MiB     0.93 CPUs, 18 MiB      0.93 CPUs, 18 MiB     0.98 CPUs, 18 MiB   0.98 CPUs, 18 MiB   0.98 CPUs, 18 MiB
+64 KiB                           5.12 CPUs, 18 MiB      0.97 CPUs, 18 MiB     0.92 CPUs, 18 MiB      0.93 CPUs, 18 MiB     0.98 CPUs, 18 MiB   0.98 CPUs, 18 MiB   0.98 CPUs, 18 MiB
+1 MiB                            7.70 CPUs, 18 MiB      0.97 CPUs, 18 MiB     0.94 CPUs, 18 MiB      0.95 CPUs, 18 MiB     0.98 CPUs, 18 MiB   0.98 CPUs, 18 MiB   0.99 CPUs, 18 MiB
+16 MiB                           9.76 CPUs, 18 MiB      0.99 CPUs, 18 MiB     5.21 CPUs, 18 MiB      0.99 CPUs, 18 MiB     1.00 CPUs, 18 MiB   1.00 CPUs, 18 MiB   1.00 CPUs, 18 MiB
+256 MiB                          21.96 CPUs, 246 MiB    1.00 CPUs, 258 MiB    27.27 CPUs, 244 MiB    1.00 CPUs, 257 MiB    1.00 CPUs, 18 MiB   1.00 CPUs, 18 MiB   1.00 CPUs, 18 MiB
+1 GiB                            27.03 CPUs, 1015 MiB   1.00 CPUs, 1026 MiB   37.88 CPUs, 1013 MiB   1.00 CPUs, 1025 MiB   1.00 CPUs, 18 MiB   1.00 CPUs, 18 MiB   1.00 CPUs, 18 MiB
+1000 x 16 KiB                    15.35 CPUs, 18 MiB     1.00 CPUs, 18 MiB     4.85 CPUs, 18 MiB      0.99 CPUs, 18 MiB     1.00 CPUs, 18 MiB   1.00 CPUs, 18 MiB   1.00 CPUs, 18 MiB
+1000 x 16 KiB, a process each    4.17 CPUs, 18 MiB      0.96 CPUs, 18 MiB     0.90 CPUs, 18 MiB      0.91 CPUs, 18 MiB     0.97 CPUs, 18 MiB   0.97 CPUs, 18 MiB   0.97 CPUs, 18 MiB
+mixed tree, 1000 files, 74 MiB   29.80 CPUs, 18 MiB     1.00 CPUs, 18 MiB     8.76 CPUs, 41 MiB      1.00 CPUs, 50 MiB     1.00 CPUs, 18 MiB   1.00 CPUs, 18 MiB   1.00 CPUs, 18 MiB
+16 x 64 MiB                      30.28 CPUs, 56 MiB     1.00 CPUs, 66 MiB     37.07 CPUs, 1013 MiB   1.00 CPUs, 1025 MiB   1.00 CPUs, 18 MiB   1.00 CPUs, 18 MiB   1.00 CPUs, 18 MiB
+
+Files read from storage (cold: evicted from the page cache before each run)
+mean time per run, lower is better; xN: against official, the ratio judged (the geometric mean of the rounds' ratios), marked slower or faster where the rounds' pairs say so (every cell judged at once, beyond 5%)
+input                            official              official-1-thread                  b3sum                              b3sum-1-thread                     sha256sum                           sha1sum                             md5sum
+4 KiB                            3.86 ms               1.51 ms x0.384 faster              1.01 ms x0.255 faster              1.08 ms x0.273 faster              3.60 ms x0.930                      3.57 ms x0.918                      3.57 ms x0.916
+64 KiB                           3.53 ms               1.42 ms x0.401 faster              959 μs x0.271 faster               1.09 ms x0.307 faster              3.21 ms x0.903 faster               3.28 ms x0.921 faster               3.20 ms x0.901 faster
+1 MiB                            4.26 ms 0.246 GB/s    3.08 ms 0.341 GB/s x0.722 faster   2.90 ms 0.362 GB/s x0.679 faster   2.88 ms 0.365 GB/s x0.675 faster   4.76 ms 0.220 GB/s x1.114 slower    4.47 ms 0.234 GB/s x1.047           5.23 ms 0.200 GB/s x1.227 slower
+16 MiB                           8.82 ms 1.90 GB/s     25.0 ms 0.672 GB/s x2.831 slower   6.72 ms 2.50 GB/s x0.761 faster    10.5 ms 1.60 GB/s x1.191 slower    22.0 ms 0.764 GB/s x2.489 slower    21.3 ms 0.787 GB/s x2.418 slower    32.8 ms 0.512 GB/s x3.714 slower
+256 MiB                          63.8 ms 4.21 GB/s     376 ms 0.713 GB/s x5.901 slower    39.1 ms 6.87 GB/s x0.613 faster    113 ms 2.38 GB/s x1.764 slower     292 ms 0.919 GB/s x4.580 slower     288 ms 0.933 GB/s x4.509 slower     465 ms 0.577 GB/s x7.291 slower
+1 GiB                            235 ms 4.56 GB/s      1.50 s 0.717 GB/s x6.362 slower    131 ms 8.22 GB/s x0.555 faster     428 ms 2.51 GB/s x1.819 slower     1.15 s 0.932 GB/s x4.892 slower     1.13 s 0.950 GB/s x4.800 slower     1.84 s 0.584 GB/s x7.810 slower
+1000 x 16 KiB                    218 ms 0.0751 GB/s    213 ms 0.0768 GB/s x0.978          10.1 ms 1.62 GB/s x0.046 faster    25.4 ms 0.646 GB/s x0.116 faster   213 ms 0.0771 GB/s x0.974           212 ms 0.0774 GB/s x0.970           229 ms 0.0716 GB/s x1.049
+1000 x 16 KiB, a process each    3.22 s 0.00509 GB/s   1.15 s 0.0142 GB/s x0.358 faster   736 ms 0.0223 GB/s x0.229 faster   798 ms 0.0205 GB/s x0.248 faster   2.36 s 0.00693 GB/s x0.735 faster   2.35 s 0.00696 GB/s x0.732 faster   2.38 s 0.00690 GB/s x0.739 faster
+mixed tree, 1000 files, 74 MiB   212 ms 0.366 GB/s     266 ms 0.292 GB/s x1.252 slower    22.0 ms 3.54 GB/s x0.103 faster    67.8 ms 1.15 GB/s x0.319 faster    256 ms 0.303 GB/s x1.207 slower     254 ms 0.306 GB/s x1.198 slower     317 ms 0.245 GB/s x1.493 slower
+16 x 64 MiB                      276 ms 3.90 GB/s      1.50 s 0.716 GB/s x5.439 slower    132 ms 8.13 GB/s x0.479 faster     432 ms 2.48 GB/s x1.568 slower     1.15 s 0.934 GB/s x4.171 slower     1.13 s 0.953 GB/s x4.088 slower     1.85 s 0.580 GB/s x6.722 slower
+
+CPUs busy (CPU time over wall time) and peak memory, medians
+input                            official              official-1-thread     b3sum               b3sum-1-thread      sha256sum           sha1sum             md5sum
+4 KiB                            3.73 CPUs, 18 MiB     0.92 CPUs, 18 MiB     0.87 CPUs, 18 MiB   0.86 CPUs, 18 MiB   0.96 CPUs, 18 MiB   0.96 CPUs, 18 MiB   0.96 CPUs, 18 MiB
+64 KiB                           4.40 CPUs, 18 MiB     0.81 CPUs, 18 MiB     0.69 CPUs, 18 MiB   0.73 CPUs, 18 MiB   0.91 CPUs, 18 MiB   0.91 CPUs, 18 MiB   0.91 CPUs, 18 MiB
+1 MiB                            7.73 CPUs, 18 MiB     0.53 CPUs, 18 MiB     3.98 CPUs, 18 MiB   0.71 CPUs, 18 MiB   0.78 CPUs, 18 MiB   0.75 CPUs, 18 MiB   0.84 CPUs, 18 MiB
+16 MiB                           8.64 CPUs, 18 MiB     0.32 CPUs, 18 MiB     2.21 CPUs, 18 MiB   0.99 CPUs, 18 MiB   0.70 CPUs, 18 MiB   0.67 CPUs, 18 MiB   0.97 CPUs, 18 MiB
+256 MiB                          4.58 CPUs, 244 MiB    0.29 CPUs, 258 MiB    2.83 CPUs, 28 MiB   1.00 CPUs, 18 MiB   0.67 CPUs, 18 MiB   0.65 CPUs, 18 MiB   1.00 CPUs, 18 MiB
+1 GiB                            3.70 CPUs, 1013 MiB   0.29 CPUs, 1025 MiB   2.86 CPUs, 28 MiB   1.00 CPUs, 18 MiB   0.67 CPUs, 18 MiB   0.64 CPUs, 18 MiB   1.00 CPUs, 18 MiB
+1000 x 16 KiB                    1.28 CPUs, 18 MiB     0.20 CPUs, 18 MiB     5.38 CPUs, 18 MiB   0.99 CPUs, 18 MiB   0.20 CPUs, 18 MiB   0.20 CPUs, 18 MiB   0.26 CPUs, 18 MiB
+1000 x 16 KiB, a process each    3.88 CPUs, 18 MiB     0.82 CPUs, 18 MiB     0.70 CPUs, 18 MiB   0.72 CPUs, 18 MiB   0.90 CPUs, 18 MiB   0.90 CPUs, 18 MiB   0.90 CPUs, 18 MiB
+mixed tree, 1000 files, 74 MiB   8.03 CPUs, 18 MiB     0.26 CPUs, 18 MiB     7.04 CPUs, 40 MiB   0.99 CPUs, 18 MiB   0.34 CPUs, 18 MiB   0.34 CPUs, 18 MiB   0.53 CPUs, 18 MiB
+16 x 64 MiB                      8.51 CPUs, 53 MiB     0.29 CPUs, 66 MiB     3.17 CPUs, 30 MiB   1.00 CPUs, 18 MiB   0.67 CPUs, 18 MiB   0.65 CPUs, 18 MiB   0.99 CPUs, 18 MiB
+
+Cold storage reads: all 1050 of 1050 cold runs read at least half their input size from storage.

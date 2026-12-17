@@ -1,0 +1,25 @@
+$ (cd /Users/benchrunner/checkouts/fork && git fetch --quiet --prune origin)
+$ (cd /Users/benchrunner/checkouts/fork && git fetch --quiet origin +refs/pull/*/head:refs/remotes/origin/pr/*)
+$ (cd /Users/benchrunner/checkouts/fork && git checkout --quiet --force --detach b11ce5e5f98016088c3c23edce871816207e6ec9)
+$ (cd /Users/benchrunner/checkouts/fork && git rev-parse HEAD)
+$ (cd /Users/benchrunner/checkouts/fork && git clean -ffd --quiet)
+$ (cd /Users/benchrunner/checkouts/bench && git fetch --quiet --prune origin)
+$ (cd /Users/benchrunner/checkouts/bench && git fetch --quiet origin +refs/pull/*/head:refs/remotes/origin/pr/*)
+$ (cd /Users/benchrunner/checkouts/bench && git checkout --quiet --force --detach db59aef1001584d75bd53eddffcc211f3c6b6ff7)
+$ (cd /Users/benchrunner/checkouts/bench && git rev-parse HEAD)
+$ (cd /Users/benchrunner/checkouts/bench && git clean -ffd --quiet)
+$ (cd /Users/benchrunner/checkouts/bench && cargo run --release --quiet -- build-against /Users/benchrunner/checkouts/fork)
+build-against: bench db59aef10015 clean; servil b11ce5e5f980 clean
+$ (cd /Users/benchrunner/tmp/20261217T170732Z-devon-crowd-0200-m4.20261217T170759Z-mac-m4-timing && /Users/benchrunner/checkouts/fork/target/bench-hashes-build/release/bench-db59aef10015-clean_servil-b11ce5e5f980-clean/bench-hashes crowd)
+bench-hashes crowd: round 1 of 3 done
+bench-hashes crowd: round 2 of 3 done
+bench-hashes crowd: round 3 of 3 done
+bench-hashes crowd: 10 programs at once, blake3-servil (local checkout); source https://github.com/servil-software-factory/BLAKE3; branch HEAD; commit b11ce5e5f98016088c3c23edce871816207e6ec9; clean
+load: the programs themselves; other programs' load is not measured here
+
+blake3-servil-mt       1 KiB ContinuousMessages:     0.494 ns per B a program; the machine 20.25 GB/s; luckiest/unluckiest x1.14
+blake3-servil-mt      64 KiB ContinuousMessages:     0.472 ns per B a program; the machine 21.19 GB/s; luckiest/unluckiest x1.61
+blake3-official-mt     1 KiB ContinuousMessages:     1.172 ns per B a program; the machine 8.53 GB/s; luckiest/unluckiest x1.03
+blake3-official-mt    64 KiB ContinuousMessages:     2.917 ns per B a program; the machine 3.43 GB/s; luckiest/unluckiest x1.04
+
+# Samples (TSV) are in "benchmark-results/AppleM4.darwin27/crowd.samples.tsv" .
