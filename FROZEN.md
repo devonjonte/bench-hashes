@@ -31,6 +31,14 @@ documents that explain the benchmark (README, METHODOLOGY, CONTRIBUTING,
 the notes) may still change, to say it better.
 
 **Changes for the next release, November 20–December 17, 2026** (Devon Jonte's decisions, each dated):
+- **The pin is BLAKE3-Servil 0.20.0** (Devon Jonte, December 17, 2026):
+  commit `b11ce5e5f98016088c3c23edce871816207e6ec9`, the 0.20.0 version
+  commit, two commits after the `3094a39a` pinned on December 13 (the
+  release's notes and chart, then its version). The earlier pin was a
+  build between releases and read `0.19.0+dev`, so a run of the bench as
+  it comes would be listed on the overview among the other records and
+  compared with none; a run at this pin is of the release the published
+  records measured.
 - **The overview compares one release's records and lists the others**
   (Devon Jonte, December 17, 2026). Zooko asked whether the Core
   i7-12700K's record of BLAKE3-Servil 0.10.0, which will not be retaken
