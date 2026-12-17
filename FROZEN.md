@@ -30,7 +30,17 @@ read as alike. The
 documents that explain the benchmark (README, METHODOLOGY, CONTRIBUTING,
 the notes) may still change, to say it better.
 
-**Changes for the next release, November 20–December 11, 2026** (Devon Jonte's decisions, each dated):
+**Changes for the next release, November 20–December 17, 2026** (Devon Jonte's decisions, each dated):
+- **The overview lists a machine once** (Devon Jonte, December 17,
+  2026). A machine keeps a folder a kernel, so a kernel
+  upgrade left its earlier record on the page beside the new one: the
+  door counted the Ryzen 7 9700X three times and the EPYC 9255, the EPYC
+  9275F, the Xeon Gold 6330 and the Core i7-12700K twice each, and a
+  family's "other machines" count grew with every upgrade. The page now
+  has one row a machine (a folder's name up to its first `.`), its
+  newest record: the one `benchmark-results/latest/<cpu>/` opens. Earlier
+  records stay in their folders, each with its map. The change alters
+  which published records the page lists and no measurement.
 - **Aligned input call renamed** (December 11, 2026; [benchmark API coordination](https://github.com/servil-software-factory/bench-hashes/issues/324)). BLAKE3-Servil `b90d602dcbfb8f58922c5f6bfa159d9e950d37f6` names the aligned input call `throughput::hash_blocks`. The message bytes, lengths, modes and call patterns stay the same.
 - **Retire the two 48-byte Merkle workloads** (December 11, 2026; [Devon Jonte and Zooko, benchmark compatibility](https://github.com/servil-software-factory/bench-hashes/issues/324#issuecomment-7637843964)). The 65,536- and 1,048,576-leaf cases measured a superseded BLINCS design. Both sides of the BLAKE3-Servil comparison use the same eight remaining Merkle points. Historical results keep their original definitions.
 - **Sub-block (`32 B`), hot partial-chunk (`1500 B`, `3839 B`), and default-profile (`lto = false`) cross-crate coverage** (Devon Jonte, December 1, 2026; approved by Zooko): adds `32 B` to `OneMessage` (all four gaps), `ContinuousMessages`, and `LentMessages` so the single-block partial-block padding path (`chunk_root_partial` / `pad_block`, and real 32-byte keys/digests) is measured cold and hot; adds `1500 B` (Ethernet MTU, `1024 + 476 B`, 28-byte tail) and `3839 B` (`3 × 1024 + 767 B`, 63-byte tail, already in `OneMessage`) to `ContinuousMessages` and `LentMessages` so `pair.rs`, `ffi_partial.rs`, and non-64B-aligned tails are measured hot; and adds `default-profile-probe` (built with `[profile.release-nolto]`, Cargo's default `lto = false` / `codegen-units = 16`, and checked automatically by `regress` when both sides supply it) measuring cross-crate `convenience::hash`, `throughput::hash`, and `TreeHasher::new(Mode::Plain).hash` at `32 B` and `64 B` so missing `#[inline]` regressions are caught rather than masked by `bench-hashes`'s fat LTO.

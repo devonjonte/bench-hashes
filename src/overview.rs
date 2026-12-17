@@ -1290,7 +1290,7 @@ pub fn html(rows: &[Row]) -> String {
 /// with no cells (its samples are its release's to read), so one page
 /// shows one release's cells and names every machine.
 pub fn rows(results: &Path, base: &Path) -> Vec<Row> {
-    let dirs = results_dirs(results);
+    let dirs = machine_dirs(results);
     assert!(
         !dirs.is_empty(),
         "{} holds no results directory with a samples file",
@@ -1321,6 +1321,40 @@ fn results_dirs(results: &Path) -> Vec<std::path::PathBuf> {
             p.join("bench-hashes.samples.tsv").exists() || p.join("b3sum.samples.tsv").exists()
         })
         .collect();
+    dirs.sort();
+    dirs
+}
+
+/// The machine a results directory belongs to: its name up to the first
+/// `.` (the CPU; the rest names the system and its kernel).
+fn machine_key(dir: &Path) -> &str {
+    let name = dir
+        .file_name()
+        .and_then(|n| n.to_str())
+        .expect("a directory name in UTF-8");
+    name.split('.').next().unwrap_or(name)
+}
+
+/// One results directory a machine, in name order: the page's rows. A
+/// machine keeps a directory a kernel, so a kernel upgrade leaves its
+/// earlier record beside the new one; the page shows the newest (by the
+/// hashing run's `# timestamp:`, then by name: the order `latest_files`
+/// gives the map), and the earlier ones stay where they are, each with its
+/// own map.
+fn machine_dirs(results: &Path) -> Vec<std::path::PathBuf> {
+    let mut newest: std::collections::BTreeMap<String, (Option<String>, std::path::PathBuf)> =
+        std::collections::BTreeMap::new();
+    for dir in results_dirs(results) {
+        let key = machine_key(&dir).to_owned();
+        let record = (
+            samples_timestamp(&dir.join("bench-hashes.samples.tsv")),
+            dir,
+        );
+        if newest.get(&key).is_none_or(|kept| *kept < record) {
+            newest.insert(key, record);
+        }
+    }
+    let mut dirs: Vec<_> = newest.into_values().map(|(_, dir)| dir).collect();
     dirs.sort();
     dirs
 }
@@ -1424,7 +1458,7 @@ pub fn latest_files(results: &Path) -> std::collections::BTreeMap<(String, &'sta
             is_safe_dir_slug(dir_name),
             "unsafe results directory name for latest alias URL: {dir_name:?}"
         );
-        let machine_key = dir_name.split('.').next().unwrap_or(dir_name).to_owned();
+        let machine_key = machine_key(&dir).to_owned();
         if machine_key.is_empty() || machine_key.eq_ignore_ascii_case("latest") {
             continue;
         }
@@ -1604,7 +1638,7 @@ pub fn refresh(directory: &Path) {
     if !index.exists() {
         return;
     }
-    let rows: Vec<Row> = results_dirs(results)
+    let rows: Vec<Row> = machine_dirs(results)
         .iter()
         .map(|dir| {
             row(
@@ -1961,6 +1995,32 @@ mod tests {
             have == want,
             "index.html is stale: run `bench-hashes overview index.html benchmark-results`"
         );
+    }
+
+    /// A machine has one row on the page, and it is the record its `latest`
+    /// map opens: in the published runs, every machine's directory here is
+    /// the one that redirect names, and no machine has two.
+    #[test]
+    fn a_machine_has_one_row_and_it_is_the_record_its_latest_map_opens() {
+        let results = Path::new(env!("CARGO_MANIFEST_DIR")).join("benchmark-results");
+        let latest = super::latest_files(&results);
+        let dirs = super::machine_dirs(&results);
+        let machines: std::collections::BTreeSet<&str> =
+            dirs.iter().map(|d| super::machine_key(d)).collect();
+        assert_eq!(machines.len(), dirs.len(), "a machine with two rows");
+        assert!(
+            dirs.len() < super::results_dirs(&results).len(),
+            "the published runs hold a machine with several records, which this test needs"
+        );
+        for dir in &dirs {
+            let name = dir.file_name().unwrap().to_str().unwrap();
+            let map = &latest[&(super::machine_key(dir).to_owned(), "bench-hashes.map.html")];
+            assert!(
+                String::from_utf8_lossy(map)
+                    .contains(&format!("../../{name}/bench-hashes.map.html")),
+                "{name} is the page's row, and the machine's latest map opens another record"
+            );
+        }
     }
 
     /// `benchmark-results/latest/<cpu>/` cannot drift from the newest runs:
