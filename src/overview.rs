@@ -193,12 +193,14 @@ fn ours<'a>(bars: &'a [Bar], pick: &Pick) -> Option<&'a Bar> {
 }
 
 /// One recorded run behind a machine's comparisons.
+#[derive(Clone)]
 struct Record {
     label: &'static str,
     details: Vec<(String, String, String)>,
 }
 
 /// One machine's row.
+#[derive(Clone)]
 pub struct Row {
     pub machine: String,
     pub cpus: String,
@@ -215,10 +217,11 @@ pub struct Row {
     pub load_notes: Vec<String>,
     /// Exact recorded identities and settings, shown inside the hashes section.
     records: Vec<Record>,
-    /// Set where the run is of another release of the benchmark: its
-    /// samples are not read (their rule is their own release's), the row
-    /// names the machine and links its map, and says a run under this
-    /// release is awaited.
+    /// Set where the page cannot compare the record: the run is of another
+    /// release of the benchmark (its samples are not read: their rule is
+    /// their own release's), or the machine has a newer record in another
+    /// folder. The page lists it among the earlier records, linked to its
+    /// map.
     pub stale: bool,
 }
 
@@ -624,12 +627,12 @@ fn escape(text: &str) -> String {
 
 /// The run records belong to the existing hashes disclosure. Each machine's
 /// library, file-tool and earlier-library records keep their own identities.
-fn records(rows: &[Row], order: &[usize]) -> String {
+fn records(rows: &[Row], order: &[usize], others: &[&Row]) -> String {
     let mut out = String::from(
         "<h3>Versions, sources and run settings</h3><p>Each run records its own versions and sources. Open a machine below for its contenders, build settings and raw samples.</p>",
     );
-    for &i in order {
-        let row = &rows[i];
+    let compared = order.iter().map(|&i| (&rows[i], false));
+    for (row, is_other) in compared.chain(others.iter().map(|row| (*row, true))) {
         let _ = write!(
             out,
             "<details class=\"record\"><summary><b>{}</b> · {}, {} CPUs · {}</summary>",
@@ -638,10 +641,10 @@ fn records(rows: &[Row], order: &[usize]) -> String {
             escape(&row.cpus),
             escape(&row.day),
         );
-        if row.stale {
+        if is_other {
             let _ = write!(
                 out,
-                "<p>These recorded headers describe an earlier benchmark format. Its measurements remain on its <a href=\"{}/bench-hashes.map.html\">original map</a>.</p>",
+                "<p>One of the other records, compared with none above. Its measurements remain on its <a href=\"{}/bench-hashes.map.html\">own map</a>.</p>",
                 escape(&row.link),
             );
         }
@@ -669,9 +672,10 @@ fn records(rows: &[Row], order: &[usize]) -> String {
 
 /// The grid as text, for the terminal and the tests: each cell's speeds,
 /// and servil's over each competitor's.
-pub fn text(rows: &[Row]) -> String {
+pub fn text(all: &[Row]) -> String {
+    let (rows, others) = compared(all);
     let mut out = String::new();
-    for row in rows {
+    for row in &rows {
         let _ = writeln!(
             out,
             "{}{}, {} CPUs, {} · {} · bench-hashes {}, BLAKE3-Servil {}",
@@ -685,14 +689,6 @@ pub fn text(rows: &[Row]) -> String {
         );
         for note in &row.load_notes {
             let _ = writeln!(out, "  {note}");
-        }
-        if row.stale {
-            let _ = writeln!(
-                out,
-                "  last measured under bench-hashes {}: a run under this release is awaited\n",
-                row.version
-            );
-            continue;
         }
         for (pick, bars) in PICKS.iter().zip(&row.cells) {
             let line = match ours(bars, pick) {
@@ -720,6 +716,79 @@ pub fn text(rows: &[Row]) -> String {
         }
         out.push('\n');
     }
+    if !others.is_empty() {
+        out.push_str("Other records, each on its own map and beside none of the above:\n");
+        for row in others {
+            let _ = writeln!(out, "  {}", other_line(row));
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// The rows the page compares, and the other records it lists under
+/// them. A row is compared where its samples are this release's to read,
+/// it is its machine's newest record, and it measured the newest
+/// BLAKE3-Servil release that any such row measured (where none measured
+/// a release, every such row is compared). Every other record is of
+/// another library or another benchmark than the page's: an earlier
+/// release, a build between releases, an earlier format, a machine's
+/// earlier folder. It stands beside none of them: the page names it, with
+/// its date and what it measured, and links its map.
+fn compared(all: &[Row]) -> (Vec<Row>, Vec<&Row>) {
+    let newest = all
+        .iter()
+        .filter(|r| !r.stale)
+        .filter_map(|r| fork_release(&r.fork))
+        .max();
+    let current = |r: &Row| !r.stale && (newest.is_none() || fork_release(&r.fork) == newest);
+    (
+        all.iter().filter(|r| current(r)).cloned().collect(),
+        all.iter().filter(|r| !current(r)).collect(),
+    )
+}
+
+/// Another record in a line: the machine, when it was measured, and
+/// the releases it measured (`+dev` kept: a build between releases).
+fn other_line(row: &Row) -> String {
+    let (release, build) = row.fork.split_once('+').unwrap_or((&row.fork, ""));
+    let release = if build.starts_with("dev") {
+        format!("{release}+dev")
+    } else {
+        release.to_owned()
+    };
+    format!(
+        "{}{}, {} CPUs, {} · {} · BLAKE3-Servil {}, bench-hashes {}",
+        if row.virtual_machine { "(VM) " } else { "" },
+        row.machine,
+        row.cpus,
+        row.os,
+        row.day,
+        release,
+        row.version
+    )
+}
+
+/// Under the machines compared: every other record, a line each, linked
+/// to its own map. None has a bar, a card or a place in the grid.
+fn other_records(rows: &[&Row]) -> String {
+    if rows.is_empty() {
+        return String::new();
+    }
+    let mut out = format!(
+        "<details class=\"more others\"><summary><b>{} other record{}</b>: earlier releases, builds between releases, and machines' earlier runs</summary><p class=\"glance-key\">Each was measured as its line says and is kept as it was. None is drawn beside the machines above: a record of another build of the library is no comparison with this release's. A record's link opens its own map.</p><ul>",
+        rows.len(),
+        if rows.len() == 1 { "" } else { "s" }
+    );
+    for row in rows {
+        let _ = write!(
+            out,
+            "<li><a href=\"{}/bench-hashes.map.html\">{}</a></li>",
+            escape(&row.link),
+            escape(&other_line(row))
+        );
+    }
+    out.push_str("</ul></details>\n");
     out
 }
 
@@ -760,10 +829,15 @@ fn family(row: &Row) -> &'static str {
     }
 }
 
-/// Parse a `BLAKE3-Servil` release number (`major.minor.patch` before any `+`
-/// build metadata), returning `None` for commit-only or malformed strings.
+/// A `BLAKE3-Servil` release's number (`major.minor.patch` before its `+`
+/// build metadata). `None` for a build between releases (`+dev`: of no
+/// release), and for commit-only or malformed strings.
 fn fork_release(fork: &str) -> Option<(u32, u32, u32)> {
-    let base = fork.split('+').next()?.split('-').next()?;
+    let (number, build) = fork.split_once('+').unwrap_or((fork, ""));
+    if build.starts_with("dev") {
+        return None;
+    }
+    let base = number.split('-').next()?;
     let mut parts = base.split('.');
     let major = parts.next()?.parse().ok()?;
     let minor = parts.next()?.parse().ok()?;
@@ -771,19 +845,10 @@ fn fork_release(fork: &str) -> Option<(u32, u32, u32)> {
     parts.next().is_none().then_some((major, minor, patch))
 }
 
-/// The machine in each family's column, by index into `rows`, in the
-/// families' order: among non-stale, non-VM runs at the newest measured
-/// `BLAKE3-Servil` release, prefer the chosen machine, else the family's
-/// newest such machine (so a family with a fresh release record never shows
-/// an older library release beside newer families); fall back to the chosen
-/// machine or first real machine across older releases when no machine in
-/// the family has the newest release yet.
+/// The machine in each family's column, by index into `rows` (the rows
+/// compared), in the families' order: the chosen machine, else the
+/// family's most recently measured real machine, else its first row.
 pub fn shown(rows: &[Row]) -> Vec<usize> {
-    let newest = rows
-        .iter()
-        .filter(|r| !r.virtual_machine && !r.stale)
-        .filter_map(|r| fork_release(&r.fork))
-        .max();
     FAMILIES
         .iter()
         .filter_map(|f| {
@@ -791,43 +856,18 @@ pub fn shown(rows: &[Row]) -> Vec<usize> {
                 .filter(|&i| family(&rows[i]) == *f)
                 .collect();
             let chosen = CHOSEN.iter().find(|(c, _)| c == f).map(|(_, m)| *m);
-            let at_newest = |i: usize| newest.is_some() && fork_release(&rows[i].fork) == newest;
-            // The chosen machine's newest record at the newest library release,
-            // else any real machine in the family at that release, else the
-            // prior chosen/first fallback.
+            let real = |i: &usize| !rows[*i].virtual_machine;
             members
                 .iter()
                 .copied()
-                .filter(|&i| {
-                    at_newest(i)
-                        && Some(rows[i].machine.as_str()) == chosen
-                        && !rows[i].virtual_machine
-                        && !rows[i].stale
-                })
+                .filter(|i| real(i) && Some(rows[*i].machine.as_str()) == chosen)
                 .max_by_key(|&i| (rows[i].day.clone(), i))
                 .or_else(|| {
                     members
                         .iter()
                         .copied()
-                        .filter(|&i| at_newest(i) && !rows[i].virtual_machine && !rows[i].stale)
+                        .filter(real)
                         .max_by_key(|&i| (rows[i].day.clone(), i))
-                })
-                .or_else(|| {
-                    members
-                        .iter()
-                        .copied()
-                        .filter(|&i| {
-                            Some(rows[i].machine.as_str()) == chosen
-                                && !rows[i].virtual_machine
-                                && !rows[i].stale
-                        })
-                        .max_by_key(|&i| (rows[i].day.clone(), i))
-                })
-                .or_else(|| {
-                    members
-                        .iter()
-                        .copied()
-                        .find(|&i| !rows[i].virtual_machine && !rows[i].stale)
                 })
                 .or_else(|| members.first().copied())
         })
@@ -886,7 +926,7 @@ fn families_by_machine(all: &[Row], shown: &[usize]) -> String {
     let mut rows: Vec<(usize, &Row)> = all
         .iter()
         .enumerate()
-        .filter(|(_, r)| !r.stale && !r.cells[HEADLINE].is_empty() && !r.cells[EVERYDAY].is_empty())
+        .filter(|(_, r)| !r.cells[HEADLINE].is_empty() && !r.cells[EVERYDAY].is_empty())
         .collect();
     rows.sort_by_key(|(i, r)| {
         (
@@ -1046,7 +1086,9 @@ fn door(rows: &[Row], shown: &[usize]) -> String {
 /// legend's buttons are the hashes drawn, each in its bar's colour, and
 /// hide or show its bars; a pick under the pointer shows its figures in
 /// the map's tooltip.
-pub fn html(rows: &[Row]) -> String {
+pub fn html(all: &[Row]) -> String {
+    let (rows, others) = compared(all);
+    let rows = &rows[..];
     // The legend: one button a hash, named for its first bar (b3sum's
     // bars join their library's multi-threaded form; the tooltip names
     // each bar exactly), in its bar's paint. A button hides or shows every
@@ -1132,8 +1174,7 @@ pub fn html(rows: &[Row]) -> String {
     // the others in proportion, so every cell shows its contest at full
     // resolution and the bracket gives the factor (Zooko, October 24).
     // The grid, turned: a column per machine, a row per use case, so a
-    // glance across a row compares machines. Machines of another release
-    // get a column that names their last run and links its map.
+    // glance across a row compares machines.
     // A column a machine, in the families' order: each family's shown
     // machine visible, its others waiting (class "alt") until the door
     // swaps one in.
@@ -1160,7 +1201,7 @@ pub fn html(rows: &[Row]) -> String {
         let others = rows.iter().filter(|r| family(r) == family(row)).count() - 1;
         let _ = write!(
             body,
-            "<th {}><a href=\"{}/bench-hashes.map.html\"><b>{}</b></a><span class=\"kind\">{}</span><span>{} CPUs, {} · {}</span>{load}{}{}</th>",
+            "<th {}><a href=\"{}/bench-hashes.map.html\"><b>{}</b></a><span class=\"kind\">{}</span><span>{} CPUs, {} · {}</span>{load}{}</th>",
             col(i),
             escape(&row.link),
             escape(&row.machine),
@@ -1168,11 +1209,6 @@ pub fn html(rows: &[Row]) -> String {
             escape(&row.cpus),
             escape(&row.os),
             escape(&row.day),
-            if row.stale {
-                "<span class=\"stale\">earlier benchmark: its results remain on its map; a current run is awaited</span>"
-            } else {
-                ""
-            },
             if others > 0 {
                 format!(
                     "<a class=\"swap\" href=\"#more\" data-f=\"{0}\">{others} other {0} machine{1} \u{25BE}</a>",
@@ -1189,7 +1225,7 @@ pub fn html(rows: &[Row]) -> String {
     for (i, pick) in PICKS.iter().enumerate() {
         // A use no machine of the page measured under this release has no
         // row (a page of one crate's calls, `bench-hashes beside --without`).
-        if rows.iter().all(|r| r.stale || r.cells[i].is_empty()) && rows.iter().any(|r| !r.stale) {
+        if rows.iter().all(|r| r.cells[i].is_empty()) {
             continue;
         }
         {
@@ -1203,10 +1239,6 @@ pub fn html(rows: &[Row]) -> String {
             for &m in &order {
                 let row = &rows[m];
                 let class = format!(" {}", col(m));
-                if row.stale {
-                    let _ = write!(body, "<td{class}></td>");
-                    continue;
-                }
                 let bars = &row.cells[i];
                 let fastest = bars.iter().map(|b| b.gbps).fold(0.0f64, f64::max);
                 let width = |g: f64| {
@@ -1277,27 +1309,28 @@ pub fn html(rows: &[Row]) -> String {
     }
     body.push_str("</tbody></table></div>\n");
     body.push_str(&door(rows, &shown));
+    body.push_str(&other_records(&others));
     include_str!("overview.html")
         .replace("@FAMILIES@", &families_by_machine(rows, &shown))
         .replace("@LEGEND@", &legend)
         .replace("@BODY@", &body)
-        .replace("@RECORDS@", &records(rows, &order))
+        .replace("@RECORDS@", &records(rows, &order, &others))
 }
 
-/// The rows of the results directories under `results`, in the order they
+/// A row for every results directory under `results`, in the order they
 /// are named (so the page is the same from any shell), linked from `base`'s
-/// directory. A machine whose last run is another release's gets a row
-/// with no cells (its samples are its release's to read), so one page
-/// shows one release's cells and names every machine.
+/// directory. A machine keeps a directory a kernel: its directories other
+/// than its newest are marked `stale`, as a directory of another release
+/// of the benchmark is, and the page lists both among the earlier records.
 pub fn rows(results: &Path, base: &Path) -> Vec<Row> {
-    let dirs = machine_dirs(results);
+    let dirs = results_dirs(results);
     assert!(
         !dirs.is_empty(),
         "{} holds no results directory with a samples file",
         results.display()
     );
-    let rows: Vec<Row> = dirs
-        .iter()
+    let newest = machine_dirs(results);
+    dirs.iter()
         .map(|dir| {
             let link = dir
                 .strip_prefix(base)
@@ -1305,10 +1338,11 @@ pub fn rows(results: &Path, base: &Path) -> Vec<Row> {
                 .to_str()
                 .expect("a path in UTF-8")
                 .replace('\\', "/");
-            row(dir, link)
+            let mut row = row(dir, link);
+            row.stale |= !newest.contains(dir);
+            row
         })
-        .collect();
-    rows
+        .collect()
 }
 
 /// The results directories under `results` that hold a samples file, in
@@ -1335,12 +1369,11 @@ fn machine_key(dir: &Path) -> &str {
     name.split('.').next().unwrap_or(name)
 }
 
-/// One results directory a machine, in name order: the page's rows. A
-/// machine keeps a directory a kernel, so a kernel upgrade leaves its
-/// earlier record beside the new one; the page shows the newest (by the
+/// One results directory a machine, in name order: each machine's newest
+/// record. A machine keeps a directory a kernel, so a kernel upgrade
+/// leaves its earlier record beside the new one; the newest is by the
 /// hashing run's `# timestamp:`, then by name: the order `latest_files`
-/// gives the map), and the earlier ones stay where they are, each with its
-/// own map.
+/// gives the map.
 fn machine_dirs(results: &Path) -> Vec<std::path::PathBuf> {
     let mut newest: std::collections::BTreeMap<String, (Option<String>, std::path::PathBuf)> =
         std::collections::BTreeMap::new();
@@ -1626,9 +1659,7 @@ pub fn sync_latest(results: &Path) {
 
 /// After a run into `directory` (`benchmark-results/<machine>`): redraw
 /// the overview beside it, `index.html` in the directory above the
-/// results, so a run keeps the front page current. A machine whose last
-/// run is another release's keeps its row, with its map and a note that
-/// a run under this release is awaited, and no cells.
+/// results, so a run keeps the front page current.
 pub fn refresh(directory: &Path) {
     let Some(results) = directory.parent().filter(|p| !p.as_os_str().is_empty()) else {
         return;
@@ -1638,20 +1669,7 @@ pub fn refresh(directory: &Path) {
     if !index.exists() {
         return;
     }
-    let rows: Vec<Row> = machine_dirs(results)
-        .iter()
-        .map(|dir| {
-            row(
-                dir,
-                dir.strip_prefix(base)
-                    .unwrap_or(dir)
-                    .to_str()
-                    .expect("a path in UTF-8")
-                    .replace('\\', "/"),
-            )
-        })
-        .collect();
-    std::fs::write(&index, html(&rows))
+    std::fs::write(&index, html(&rows(results, base)))
         .unwrap_or_else(|e| panic!("cannot write {}: {e}", index.display()));
     sync_latest(results);
     println!("# Overview (HTML) is in \"{}\" .", index.display());
@@ -2177,8 +2195,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A run redraws the overview above its results directory, and leaves
-    /// a machine's row without cells where its run is another release's.
+    /// A run redraws the overview above its results directory, and lists a
+    /// machine among the earlier records where its run is another release's.
     #[test]
     fn a_run_refreshes_the_overview_above_its_results() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -2204,8 +2222,8 @@ mod tests {
             html(&rows(&results, &site)),
             "the page above the results is redrawn"
         );
-        // Another release among the results: its machine keeps a row
-        // that says so, with its map, and no cells.
+        // Another release among the results: its machine leaves the grid
+        // and is listed among the earlier records, with its map.
         for file in ["bench-hashes.samples.tsv", "b3sum.samples.tsv"] {
             let samples = copied[0].join(file);
             if samples.exists() {
@@ -2217,10 +2235,12 @@ mod tests {
         }
         refresh(&copied[0]);
         let drawn = std::fs::read_to_string(site.join("index.html")).unwrap();
+        let name = copied[0].file_name().unwrap().to_str().unwrap();
         assert!(
-            drawn.contains(
-                "earlier benchmark: its results remain on its map; a current run is awaited"
-            ),
+            drawn.contains("other record")
+                && drawn.contains(&format!(
+                    "<li><a href=\"benchmark-results/{name}/bench-hashes.map.html\">"
+                )),
             "the earlier machine's results keep their own renderer"
         );
         std::fs::remove_dir_all(&site).unwrap();
@@ -2253,8 +2273,8 @@ mod tests {
         );
         assert_eq!(plain(&rows[1]), "Apple laptop or desktop, 2024");
         assert_eq!(plain(&rows[0]), "Linux in a virtual machine, 8 CPUs");
-        // A chosen machine whose run is another release's gives way to the
-        // family's first machine measured under this one.
+        // A chosen machine whose run is another release's is not compared,
+        // and the column is the family's machine measured under this one.
         let mut rows = [
             row("AMD EPYC 7443P 24-Core Processor", false, none()),
             row("AMD EPYC 9255 24-Core Processor", false, none()),
@@ -2262,11 +2282,13 @@ mod tests {
         ];
         rows[0].stale = true;
         rows[2].stale = true;
+        let (compared, others) = compared(&rows);
         assert_eq!(
-            shown(&rows),
-            [1],
-            "the EPYC 9255, the 9700X's run being 0.18's"
+            (compared.len(), others.len(), shown(&compared)),
+            (1, 2, vec![0]),
+            "the EPYC 9255 alone, the 9700X's run being 0.18's"
         );
+        assert_eq!(compared[0].machine, "AMD EPYC 9255 24-Core Processor");
     }
 
     #[test]
@@ -2297,7 +2319,9 @@ mod tests {
         assert_eq!(shown(&rows), [1], "the 9700X's record of November 20");
         // A record of another release is never the one shown, however new.
         rows[1].stale = true;
-        assert_eq!(shown(&rows), [0]);
+        let (compared, _) = compared(&rows);
+        assert_eq!(shown(&compared), [0]);
+        assert_eq!(compared[0].day, "2026-11-13");
     }
 
     #[test]
@@ -2428,8 +2452,7 @@ mod tests {
     }
 
     /// A use no machine of the page measured under this release has no row;
-    /// a page whose machines all await a run under this release keeps every
-    /// row, empty.
+    /// a page whose only record is an earlier one lists it and draws none.
     #[test]
     fn a_row_no_fresh_machine_measured_is_left_out() {
         let label = |pick: usize| format!(">{}<", PICKS[pick].column);
@@ -2447,9 +2470,10 @@ mod tests {
         awaited.stale = true;
         let page = html(&[awaited]);
         assert!(
-            page.contains(&label(0)) && page.contains(&label(1)),
-            "every row, awaiting its run"
+            !page.contains(&label(0)) && !page.contains(&label(1)),
+            "no row: nothing is compared"
         );
+        assert!(page.contains("<b>1 other record</b>") && page.contains(">Apple M4 Max, "));
     }
 
     /// The first chart draws a machine that has both of its cells, the
@@ -2752,39 +2776,72 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// When a family has a record at the newest BLAKE3-Servil release, `shown`
-    /// picks that release over a chosen machine stuck on an older library release.
+    /// The page compares the records of the newest BLAKE3-Servil release
+    /// measured, and lists every other record under them: a line and a link
+    /// to its map each, with no card, no column and no bar.
     #[test]
-    fn shown_prefers_newest_library_release_within_each_family() {
-        let mk = |machine: &str, fork: &str, day: &str| Row {
-            machine: machine.to_owned(),
-            cpus: "16".to_owned(),
-            os: "Linux".to_owned(),
-            day: day.to_owned(),
-            fork: fork.to_owned(),
-            version: "0.24.0".to_owned(),
-            virtual_machine: false,
-            link: "benchmark-results/x".to_owned(),
-            cells: Vec::new(),
-            load_notes: Vec::new(),
-            records: Vec::new(),
-            stale: false,
+    fn a_record_of_an_earlier_release_is_listed_and_compared_with_none() {
+        let mut cells: Vec<Bars> = PICKS.iter().map(|_| Vec::new()).collect();
+        cells[0] = vec![bar("BLAKE3-Servil st", 2.0, ""), bar("SHA-256", 1.0, "")];
+        let mk = |machine: &str, fork: &str, folder: &str| {
+            let mut row = row(machine, false, cells.clone());
+            row.fork = fork.to_owned();
+            row.link = format!("benchmark-results/{folder}");
+            row
         };
-        let rows = vec![
-            mk("Apple M6", "0.11.0+aaaa", "2026-11-25"),
-            mk("AMD Ryzen 7 9700X", "0.11.0+aaaa", "2026-11-25"),
-            mk("Intel Core i7-12700K", "0.10.0+bbbb", "2026-11-20"),
-            mk("Intel Xeon Gold 6330", "0.11.0+aaaa", "2026-11-25"),
+        let mut rows = vec![
+            mk("Apple M6", "0.11.0+aaaa", "m6"),
+            mk("AMD Ryzen 7 9700X", "0.11.0+aaaa", "r9700x"),
+            mk("Intel Core i7-12700K", "0.10.0+bbbb", "i7"),
+            mk("Intel Xeon Gold 6330", "0.11.0+aaaa", "xeon"),
         ];
-        assert_eq!(shown(&rows), vec![0, 1, 3]);
-        // When both Intel machines share the newest release, CHOSEN wins.
-        let same_release = vec![
-            mk("Apple M6", "0.11.0+aaaa", "2026-11-25"),
-            mk("AMD Ryzen 7 9700X", "0.11.0+aaaa", "2026-11-25"),
-            mk("Intel Core i7-12700K", "0.11.0+aaaa", "2026-11-25"),
-            mk("Intel Xeon Gold 6330", "0.11.0+aaaa", "2026-11-25"),
-        ];
-        assert_eq!(shown(&same_release), vec![0, 1, 2]);
+        let (now, earlier) = compared(&rows);
+        assert_eq!(
+            now.iter().map(|r| r.machine.as_str()).collect::<Vec<_>>(),
+            ["Apple M6", "AMD Ryzen 7 9700X", "Intel Xeon Gold 6330"]
+        );
+        assert_eq!(earlier.len(), 1);
+        assert_eq!(
+            shown(&now),
+            vec![0, 1, 2],
+            "the Xeon: the chosen i7 is of 0.10.0"
+        );
+        let page = html(&rows);
+        assert_eq!(page.matches("class=\"use\"").count(), 3, "a card a machine");
+        assert!(page.contains("<b>All 3 machines measured</b>"));
+        assert!(page.contains("<b>1 other record</b>"));
+        assert!(page.contains(
+            "<li><a href=\"benchmark-results/i7/bench-hashes.map.html\">Intel Core i7-12700K, 8 CPUs, Linux · 2026-10-22 · BLAKE3-Servil 0.10.0, bench-hashes 0.17.0</a></li>"
+        ));
+        // Its map is linked from that line and from its record, and from
+        // nowhere in the grid or the door.
+        assert_eq!(page.matches("benchmark-results/i7/").count(), 2);
+        let said = text(&rows);
+        let (above, below) = said.split_once("Other records").expect("the list");
+        assert!(!above.contains("i7-12700K") && below.contains("Intel Core i7-12700K, 8 CPUs"));
+        // Measured at the newest release, the chosen i7 takes its family's
+        // column, and nothing is listed.
+        rows[2].fork = "0.11.0+aaaa".to_owned();
+        let (now, earlier) = compared(&rows);
+        assert!(earlier.is_empty());
+        assert_eq!(shown(&now), vec![0, 1, 2]);
+        assert_eq!(now[2].machine, "Intel Core i7-12700K");
+        assert!(!html(&rows).contains("other record"));
+        // A build between releases is of no release: of the newest number
+        // or not, it is listed, and its line says what it is.
+        rows[2].fork = "0.11.0+dev.cccc".to_owned();
+        let (now, others) = compared(&rows);
+        assert_eq!((now.len(), others.len()), (3, 1));
+        assert_eq!(others[0].machine, "Intel Core i7-12700K");
+        assert!(html(&rows).contains(
+            ">Intel Core i7-12700K, 8 CPUs, Linux · 2026-10-22 · BLAKE3-Servil 0.11.0+dev, bench-hashes 0.17.0</a></li>"
+        ));
+        // Where no record is of a release, every readable one is compared.
+        for row in &mut rows {
+            row.fork = "0.11.0+dev.cccc".to_owned();
+        }
+        let (now, others) = compared(&rows);
+        assert_eq!((now.len(), others.len()), (4, 0));
     }
 
     /// The command writes the page it names from the results it is given.

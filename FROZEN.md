@@ -31,6 +31,32 @@ documents that explain the benchmark (README, METHODOLOGY, CONTRIBUTING,
 the notes) may still change, to say it better.
 
 **Changes for the next release, November 20–December 17, 2026** (Devon Jonte's decisions, each dated):
+- **The overview compares one release's records and lists the others**
+  (Devon Jonte, December 17, 2026). Zooko asked whether the Core
+  i7-12700K's record of BLAKE3-Servil 0.10.0, which will not be retaken
+  (that machine no longer runs benchmarks), could move to an archive:
+  found by someone looking for it, and not shown beside current results.
+  The page did show such records beside current ones: behind the door a
+  card each, with its bars, and a click put one in the grid; a record of
+  an earlier benchmark format kept a column that said a run was awaited.
+  Now the grid, the door and the first chart hold each machine's newest
+  record where it measured the newest BLAKE3-Servil release that any
+  did, and every other results folder is a line under them, "N other
+  records": the machine, the date, what it measured, and a link to its
+  own map. Those are an earlier release's record, a build's between
+  releases (`+dev`, of no release, whatever its number), an earlier
+  format's, and a machine's earlier-kernel folders. Their recorded
+  versions stay in the page's records. No folder moves, so no link
+  breaks. This replaces the November 25 rule below that a family's
+  column prefers the newest release (every column is of it), and returns
+  to the page the earlier-kernel folders that the entry below took off
+  it. No measurement changes. Two consequences: the first record of a
+  new release, on any one machine, moves every other machine to the list
+  until it is retaken, so a release's records land together; and the
+  Windows Ryzen 9 3900X's record of December 13, a `0.19.0+dev` build,
+  is listed until it is retaken against a release. (Where no record is
+  of a release, a page of a developer's own builds, every readable
+  record is compared.)
 - **The overview lists a machine once** (Devon Jonte, December 17,
   2026). A machine keeps a folder a kernel, so a kernel
   upgrade left its earlier record on the page beside the new one: the
@@ -1531,14 +1557,17 @@ use, across machines?".
   view, its form's part of a bar); an off button keeps its name readable
   and its swatch hollow. The page opens on BLAKE3-Servil, multi-threaded,
   and SHA-256 (Zooko, October 27).
-- **Machines** are each one published run, the newest of the current
-  benchmark release on that machine: its CPU name, core count and OS from
-  the run's own header, its date, and the servil commit it measured. A
-  machine whose last run is another release's keeps a column that names
-  it and links its map, with no cells, until a run under this release
-  replaces it: one page shows one release's cells and never averages
-  two. A virtual machine is kept (it is data): a card behind the door,
-  never a family's first choice.
+- **Machines** are each one published run, the machine's newest, where
+  it is of the current benchmark release and of the newest BLAKE3-Servil
+  release measured: its CPU name, core count and OS from the run's own
+  header, its date, and the servil commit it measured. Every other
+  published run (another release of the library or of the benchmark, a
+  build between releases, a machine's earlier folders) is a line under
+  the door, "N other records", that names it and links its map, with no
+  cells: one page
+  compares one release's cells and never sets two side by side. A
+  virtual machine is kept (it is data): a card behind the door, never a
+  family's first choice.
 - **Nonstop compares the calling thread's view.** In ContinuousMessages
   BLAKE3 official hashes on the one calling thread, while servil's stream
   uses the machine: what one calling thread gets from each library, the
