@@ -107,9 +107,8 @@ class RelinkTests(unittest.TestCase):
             with self.subTest(layout=layout), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 dest = root / "bins"
+                # A registry without official's source: one layout reads none.
                 cargo_home = root / "cargo"
-                official_src = cargo_home / "registry/src/test/b3sum-1.8.7"
-                official_src.mkdir(parents=True)
                 target = root / "builds/b3sum-contenders"
                 built_manifests = []
 

@@ -140,9 +140,15 @@ def main():
         run("cargo", "install", "--quiet", "--locked", "b3sum", "--version", OFFICIAL, "--root", os.path.join(dir, f"official-{OFFICIAL}"),
             env={"CARGO_TARGET_DIR": os.path.join(target, "official")})
         shutil.copy(os.path.join(dir, f"official-{OFFICIAL}", "bin", "b3sum"), official)
-    cargo_home = os.environ.get("CARGO_HOME", os.path.expanduser("~/.cargo"))
-    official_src = sorted(glob.glob(os.path.join(cargo_home, "registry", "src", "*", f"b3sum-{OFFICIAL}")))[0]
-    contenders = relink("official", os.path.join(official_src, "Cargo.toml"), official, **layout)
+    # Official's source is wanted for its other layouts alone: a build kept
+    # in DIR outlives Cargo's registry (a cleaned cache), and one layout
+    # needs no source (the Apple M6 timing Mac, December 17, 2026).
+    official_manifest = None
+    if layouts > 1:
+        cargo_home = os.environ.get("CARGO_HOME", os.path.expanduser("~/.cargo"))
+        official_src = sorted(glob.glob(os.path.join(cargo_home, "registry", "src", "*", f"b3sum-{OFFICIAL}")))[0]
+        official_manifest = os.path.join(official_src, "Cargo.toml")
+    contenders = relink("official", official_manifest, official, **layout)
     # Official's on one thread too, as BLAKE3-Servil's is, so the two compare on one
     # thread as well as on every core (official's maintainer asked; Zooko,
     # October 25).
