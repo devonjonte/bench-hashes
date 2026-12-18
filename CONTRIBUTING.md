@@ -241,8 +241,12 @@ the page", has the whole practice. Check a change with
 Every open issue and pull request has one assignee, the person whose
 move is next. Finish your move, say in a comment what the next move is,
 and assign the person who makes it. Close the item when nothing is left.
-A workflow assigns the author to an item left with no assignee and asks
-when there are several.
+On a PR from this repository or a fork, set the assignee when opening it.
+If you cannot, ask a collaborator to do so. For a handoff, a collaborator
+can write `Next move: @login` in a comment on the PR. The workflow reads
+comments, not the PR description. For issues it also reads the opening
+body. A daily sweep checks both issues and PRs, assigning the author when
+no one is assigned and asking for one person when there are several.
 
 ## Maintainers' notes
 
