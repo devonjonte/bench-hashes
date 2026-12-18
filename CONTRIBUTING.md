@@ -263,8 +263,10 @@ machine runs again. In order:
 2. **Checks on main:** `cargo nextest run --release`, `cargo nextest run
    --release -P machine` on the release machines, `cargo fmt --check`,
    and a `--quick` run that reports no busy window.
-3. **The tag:** `python3 tools/gen-ver.py X.Y.Z` from a clean tree: one
-   commit setting the version to X.Y.Z+<HEAD's hash>, and its tag.
+3. **The tag:** `python3 tools/gen-ver.py X.Y.Z` from a clean tree (with
+   `git-bolt` on `PATH`): one commit setting the version to
+   `X.Y.Z+<HEAD's hash>`, and an annotated digest-bound tag
+   `vX.Y.Z+blake3-<64-hex>` verified against `git-bolt check --strict --no-shallow`.
 4. **Every machine runs again at the tag,** each on a quiet machine
    (`check` and `regress` refuse a busy one before they start;
    `--when-quiet` waits for it; a script's other runs start with
