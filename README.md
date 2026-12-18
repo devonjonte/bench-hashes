@@ -241,6 +241,15 @@ how bench-hashes measures, and what each contender runs, and
 hash against these, [CONTRIBUTING.md](CONTRIBUTING.md) says how to add
 it.
 
+## Thanks to our contributors
+
+Thank you to the external contributors who sent build fixes, comparisons, and benchmark results:
+
+- [@AArnott](https://github.com/AArnott) — Windows build fix (`42bb4092`).
+- [@Arqu](https://github.com/Arqu) — first external machine benchmark results ([#1](https://github.com/servil-software-factory/bench-hashes/pull/1)).
+- [@Austin-Williams](https://github.com/Austin-Williams) — `Cargo.toml` dependency-table fix (`28e5ee52`).
+- [@kobizk](https://github.com/kobizk) — CPU versus Metal benchmark comparison ([#83](https://github.com/servil-software-factory/bench-hashes/pull/83)).
+
 ## Licence
 
 Copyright (c) the bench-hashes contributors. You may use bench-hashes under the terms of any of these four Free and Open
