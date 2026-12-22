@@ -1,0 +1,101 @@
+=== Host Info ===
+bench-9700x
+Linux bench-9700x 7.0.0-43-generic #43-Ubuntu SMP PREEMPT_DYNAMIC Fri Oct 23 13:25:25 UTC 2026 x86_64 GNU/Linux
+ 06:29:06 up 37 days, 14:51,  1 user,  load average: 4.51, 4.46, 1.96
+CPU(s):                                  16
+Model name:                              AMD Ryzen 7 9700X 8-Core Processor
+Flags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good amd_lbr_v2 nopl xtopology nonstop_tsc cpuid extd_apicid aperfmperf rapl pni pclmulqdq monitor ssse3 fma cx16 sse4_1 sse4_2 movbe popcnt aes xsave avx f16c rdrand lahf_lm cmp_legacy svm extapic cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw ibs skinit wdt tce topoext perfctr_core perfctr_nb bpext perfctr_llc mwaitx cpuid_fault cpb cat_l3 cdp_l3 hw_pstate ssbd mba perfmon_v2 ibrs ibpb stibp ibrs_enhanced vmmcall fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid cqm rdt_a avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves cqm_llc cqm_occup_llc cqm_mbm_total cqm_mbm_local user_shstk avx_vnni avx512_bf16 clzero irperf xsaveerptr rdpru wbnoinvd cppc arat npt lbrv svm_lock nrip_save tsc_scale vmcb_clean flushbyasid decodeassists pausefilter pfthreshold avic v_vmsave_vmload vgif x2avic v_spec_ctrl vnmi avx512vbmi umip pku ospke avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq rdpid bus_lock_detect movdiri movdir64b overflow_recov succor smca fsrm avx512_vp2intersect flush_l1d amd_lbr_pmc_freeze
+NUMA node0 CPU(s):                       0-15
+rustc 1.99.1 (58cf8f9c3 2026-10-13)
+cargo 1.99.1 (5f94df478 2026-08-27)
+=== Compiling --release --offline (target-cpu=native) ===
+
+running 5 tests
+test tests::test_mix64_star_bijection_and_exact_wire_sizes ... ok
+test tests::test_mix64_star_fast_paths_and_counter_guard ... ok
+test tests::test_audit_key_rollback_clone_gap_and_stuck_rng_duplicate_msg ... ok
+test tests::test_universal_verifier_across_shapes_partial_cut_and_negatives ... ok
+KAT #1 Core Default [8,8,14] (6,656 B): BIT-EXACT!
+KAT #2 Annex A [8] a=8       (3,488 B): BIT-EXACT!
+KAT #3 Annex A [8] a=9       (3,744 B): BIT-EXACT!
+KAT #4 Annex B [6,4] a=8     (4,544 B, ep=5, ctr=11): BIT-EXACT!
+KAT #5 Annex B [19,11] a=8   (4,864 B, ep=42, ctr=2224, J=22069480): BIT-EXACT (7-XOR delta)!
+KAT #6 Annex C Audited       (6,656 B, AK=684f86cb...): BIT-EXACT!
+KAT #7 Annex A H=40          (7,840 B): BIT-EXACT!
+test tests::test_bit_exact_cross_check_against_jason_7_kats_and_mix64_star ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.50s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== Quiet Load Check ===
+ 06:29:11 up 37 days, 14:51,  2 users,  load average: 4.15, 4.39, 1.95
+
+=== Quiet Measurement Repeat 1/3 (taskset -c 2) ===
+[BIT-EXACT PASS] Core [8,8,14] (16,11)    (6656 B sig, scalar == AVX-512 x16!)
+[BIT-EXACT PASS] Annex A [8] (16,8)       (3488 B sig, scalar == AVX-512 x16!)
+[BIT-EXACT PASS] Annex B [6,4] (16,8)     (4544 B sig, scalar == AVX-512 x16!)
+[BIT-EXACT PASS] Annex B [6,4] hmin=2     (4544 B sig, scalar == AVX-512 x16!)
+
+=== Locked `blincs-128-vnext-2026-12-21-final` 1-Thread Zen 4 AVX-512 Benchmarks ===
+Profile / Cache                    Sig B  KeyGen (ms)     Sign p50   Verify p50   Scalar Ver
+Annex A [8] (16,8) 0B               3488      0.39 ms      61.6 us      4.37 us     39.03 us
+Core [8,8,14] (16,11) uncached      6656     25.41 ms    1331.5 us     10.76 us     93.09 us
+  (Annex B [19,11] h0=19 full epoch-0 SubtreeCache build on 1 core: 0.817 s)
+Annex B [19,11] 16 MiB (hmin=0)     4864      3.17 ms      72.1 us      8.29 us     63.73 us
+Annex B [19,11] 512 KiB (hmin=4)    4864      3.17 ms      96.8 us      8.29 us     63.49 us
+Annex B [19,11] 32 KiB (hmin=8)     4864      3.17 ms     467.1 us      8.30 us     64.26 us
+
+=== 16-Signature Independent Multi-Key Batch Verify (`verify_batch16_x16`, 100% 16-lane AVX-512!) ===
+  Annex A [8] (16,8) [3,488 B]         |   3.00 us/sig ( 333125 verifies/s on 1 core!)
+  Annex B [19,11] (16,8) [4,864 B]     |   4.82 us/sig ( 207429 verifies/s on 1 core!)
+  Core [8,8,14] (16,11) [6,656 B]      |   6.86 us/sig ( 145723 verifies/s on 1 core!)
+
+=== Quiet Measurement Repeat 2/3 (taskset -c 2) ===
+[BIT-EXACT PASS] Core [8,8,14] (16,11)    (6656 B sig, scalar == AVX-512 x16!)
+[BIT-EXACT PASS] Annex A [8] (16,8)       (3488 B sig, scalar == AVX-512 x16!)
+[BIT-EXACT PASS] Annex B [6,4] (16,8)     (4544 B sig, scalar == AVX-512 x16!)
+[BIT-EXACT PASS] Annex B [6,4] hmin=2     (4544 B sig, scalar == AVX-512 x16!)
+
+=== Locked `blincs-128-vnext-2026-12-21-final` 1-Thread Zen 4 AVX-512 Benchmarks ===
+Profile / Cache                    Sig B  KeyGen (ms)     Sign p50   Verify p50   Scalar Ver
+Annex A [8] (16,8) 0B               3488      0.40 ms      61.4 us      4.38 us     39.01 us
+Core [8,8,14] (16,11) uncached      6656     25.49 ms    1337.8 us     10.77 us     93.03 us
+  (Annex B [19,11] h0=19 full epoch-0 SubtreeCache build on 1 core: 0.819 s)
+Annex B [19,11] 16 MiB (hmin=0)     4864      3.18 ms      71.9 us      8.30 us     63.71 us
+Annex B [19,11] 512 KiB (hmin=4)    4864      3.18 ms      97.2 us      8.30 us     63.48 us
+Annex B [19,11] 32 KiB (hmin=8)     4864      3.18 ms     468.4 us      8.31 us     64.20 us
+
+=== 16-Signature Independent Multi-Key Batch Verify (`verify_batch16_x16`, 100% 16-lane AVX-512!) ===
+  Annex A [8] (16,8) [3,488 B]         |   3.01 us/sig ( 332571 verifies/s on 1 core!)
+  Annex B [19,11] (16,8) [4,864 B]     |   4.82 us/sig ( 207455 verifies/s on 1 core!)
+  Core [8,8,14] (16,11) [6,656 B]      |   6.87 us/sig ( 145498 verifies/s on 1 core!)
+
+=== Quiet Measurement Repeat 3/3 (taskset -c 2) ===
+[BIT-EXACT PASS] Core [8,8,14] (16,11)    (6656 B sig, scalar == AVX-512 x16!)
+[BIT-EXACT PASS] Annex A [8] (16,8)       (3488 B sig, scalar == AVX-512 x16!)
+[BIT-EXACT PASS] Annex B [6,4] (16,8)     (4544 B sig, scalar == AVX-512 x16!)
+[BIT-EXACT PASS] Annex B [6,4] hmin=2     (4544 B sig, scalar == AVX-512 x16!)
+
+=== Locked `blincs-128-vnext-2026-12-21-final` 1-Thread Zen 4 AVX-512 Benchmarks ===
+Profile / Cache                    Sig B  KeyGen (ms)     Sign p50   Verify p50   Scalar Ver
+Annex A [8] (16,8) 0B               3488      0.40 ms      61.9 us      4.40 us     38.86 us
+Core [8,8,14] (16,11) uncached      6656     25.49 ms    1338.3 us     10.81 us     92.80 us
+  (Annex B [19,11] h0=19 full epoch-0 SubtreeCache build on 1 core: 0.819 s)
+Annex B [19,11] 16 MiB (hmin=0)     4864      3.18 ms      72.6 us      8.33 us     63.53 us
+Annex B [19,11] 512 KiB (hmin=4)    4864      3.18 ms      97.5 us      8.33 us     63.28 us
+Annex B [19,11] 32 KiB (hmin=8)     4864      3.18 ms     468.6 us      8.32 us     64.03 us
+
+=== 16-Signature Independent Multi-Key Batch Verify (`verify_batch16_x16`, 100% 16-lane AVX-512!) ===
+  Annex A [8] (16,8) [3,488 B]         |   3.02 us/sig ( 331599 verifies/s on 1 core!)
+  Annex B [19,11] (16,8) [4,864 B]     |   4.83 us/sig ( 206892 verifies/s on 1 core!)
+  Core [8,8,14] (16,11) [6,656 B]      |   6.88 us/sig ( 145300 verifies/s on 1 core!)
+=== DONE ===
