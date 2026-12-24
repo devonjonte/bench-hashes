@@ -322,16 +322,20 @@ fn a_merkle_tree_has_the_root_of_its_layers_hashed_node_by_node() {
             .filter(|a| a.availability().is_ok() && a.takes_part(UseCase::MerkleTree))
         {
             let want = match algorithm {
-                Algorithm::Blake3 | Algorithm::Blake3ServilSt | Algorithm::Blake3ServilMt => {
-                    &blake3_root
-                }
+                Algorithm::Blake3
+                | Algorithm::Blake3ServilSt
+                | Algorithm::Blake3ServilMt
+                | Algorithm::Blake3CommonwareSt => &blake3_root,
                 Algorithm::Sha256
                 | Algorithm::Sha256Ring
                 | Algorithm::Sha256CommonCrypto
-                | Algorithm::Sha256Vg => &sha256_root,
+                | Algorithm::Sha256Vg
+                | Algorithm::Sha256Commonware => &sha256_root,
                 Algorithm::Sha1Dc => &sha1_root,
-                Algorithm::Sha3_256 | Algorithm::Sha3_256Vg => &sha3_root,
-                Algorithm::Blake3Rayon => {
+                Algorithm::Sha3_256
+                | Algorithm::Sha3_256Vg
+                | Algorithm::Sha3_256Commonware => &sha3_root,
+                Algorithm::Blake3Rayon | Algorithm::Blake3CommonwareMt => {
                     unreachable!("{} takes no part in a Merkle tree", algorithm.key())
                 }
             };

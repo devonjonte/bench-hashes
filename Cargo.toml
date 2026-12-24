@@ -2,7 +2,7 @@
 name = "bench-hashes"
 version = "0.24.0+70970a7414b5bbb1f14db73138a764dd84d3da18"
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.95"
 license = "MIT OR Apache-2.0 OR TGPPL-1.0" # OR BOSL-1.0, see LICENSE-BOSL.txt
 build = "build.rs"
 
@@ -29,6 +29,36 @@ default-features = false
 [dependencies.verified-garbage]
 git = "https://github.com/pyca/verified-garbage"
 rev = "4d377d816f6d2920de6ba09db61921c40b7a46cc"
+
+# commonwarexyz/monorepo (crates.io 2026.12.0): commonware-simd BLAKE3 (ST/MT + batch),
+# SHA-256 (+ batch), and SHA3-256 (+ batch). Keep `commonware-cryptography*` at
+# `default-features = false` (avoiding bls12381/blst) while enabling `std` directly on
+# `commonware-simd` (runtime CPU dispatch) and `commonware-parallel` (Rayon pool).
+[dependencies.commonware-cryptography]
+version = "2026.12.0"
+default-features = false
+
+[dependencies.commonware-cryptography-blake3]
+version = "2026.12.0"
+default-features = false
+
+[dependencies.commonware-cryptography-sha2]
+version = "2026.12.0"
+default-features = false
+
+[dependencies.commonware-cryptography-keccak]
+version = "2026.12.0"
+default-features = false
+
+[dependencies.commonware-simd]
+version = "2026.12.0"
+default-features = false
+features = ["std"]
+
+[dependencies.commonware-parallel]
+version = "2026.12.0"
+default-features = false
+features = ["std"]
 
 # SHA-256 through BoringSSL's assembly (OpenSSL lineage), which pipelines
 # the next block's message schedule under the current block's rounds.

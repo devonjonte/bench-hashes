@@ -449,7 +449,21 @@ const RING_SOURCE_INFO: &str = env!("RING_SOURCE_INFO");
 const SHA1_CHECKED_SOURCE_INFO: &str = env!("SHA1_CHECKED_SOURCE_INFO");
 const SHA3_SOURCE_INFO: &str = env!("SHA3_SOURCE_INFO");
 const VERIFIED_GARBAGE_SOURCE_INFO: &str = env!("VERIFIED_GARBAGE_SOURCE_INFO");
+const COMMONWARE_BLAKE3_SOURCE_INFO: &str = env!("COMMONWARE_BLAKE3_SOURCE_INFO");
+const COMMONWARE_SHA2_SOURCE_INFO: &str = env!("COMMONWARE_SHA2_SOURCE_INFO");
+const COMMONWARE_KECCAK_SOURCE_INFO: &str = env!("COMMONWARE_KECCAK_SOURCE_INFO");
 const BLAKE3_SERVIL_SOURCE_INFO: &str = env!("BLAKE3_SERVIL_SOURCE_INFO");
+
+/// Lazily initialized default topology-aware `commonware-parallel` Rayon strategy
+/// shared across all `blake3-commonware-mt` timed calls.
+fn commonware_rayon() -> &'static commonware_parallel::Rayon {
+    static STRATEGY: std::sync::OnceLock<commonware_parallel::Rayon> = std::sync::OnceLock::new();
+    STRATEGY.get_or_init(|| {
+        let threads = std::thread::available_parallelism().unwrap_or(std::num::NonZeroUsize::MIN);
+        commonware_parallel::Rayon::new(commonware_parallel::rayon::ThreadPoolBuilder::new(threads))
+            .expect("commonware-parallel Rayon thread pool must initialize")
+    })
+}
 /// BLAKE3-Servil's build version: its release, or "+dev" for newer, then
 /// what names this build's code; the library's own from BLAKE3 #328 on,
 /// else build.rs's (servil_build_version).
@@ -1578,10 +1592,18 @@ enum Algorithm {
     Sha256Vg,
     /// pyca/verified-garbage's Lean-verified SHA3-256 with run-time CPU dispatch.
     Sha3_256Vg,
+    /// Commonware's commonware-simd single-threaded BLAKE3 (`hash`, `hash_pairs`, `hash_many`).
+    Blake3CommonwareSt,
+    /// Commonware's commonware-simd + commonware-parallel multithreaded BLAKE3 (`hash_across`, `hash_many`).
+    Blake3CommonwareMt,
+    /// Commonware's commonware-simd SHA-256 (`sha256::hash`, `sha256::hash_many`).
+    Sha256Commonware,
+    /// Commonware's commonware-simd SHA3-256 (`keccak::hash`, `keccak::hash_many`).
+    Sha3_256Commonware,
 }
 
 impl Algorithm {
-    const ALL: [Algorithm; 11] = [
+    const ALL: [Algorithm; 15] = [
         Algorithm::Blake3,
         Algorithm::Sha256,
         Algorithm::Sha1Dc,
@@ -1593,6 +1615,10 @@ impl Algorithm {
         Algorithm::Sha3_256,
         Algorithm::Sha256Vg,
         Algorithm::Sha3_256Vg,
+        Algorithm::Blake3CommonwareSt,
+        Algorithm::Blake3CommonwareMt,
+        Algorithm::Sha256Commonware,
+        Algorithm::Sha3_256Commonware,
     ];
 
     /// Command-line key, as in `--contenders blake3,sha256-cc`.
@@ -1609,6 +1635,10 @@ impl Algorithm {
             Self::Sha3_256 => "sha3-256",
             Self::Sha256Vg => "sha256-vg",
             Self::Sha3_256Vg => "sha3-256-vg",
+            Self::Blake3CommonwareSt => "blake3-commonware-st",
+            Self::Blake3CommonwareMt => "blake3-commonware-mt",
+            Self::Sha256Commonware => "sha256-commonware",
+            Self::Sha3_256Commonware => "sha3-256-commonware",
         }
     }
 
@@ -1643,9 +1673,22 @@ impl Algorithm {
             | UseCase::ReceivingMessage
             | UseCase::IncrementalMessage
             | UseCase::LentIncrementalMessage => true,
-            UseCase::ContinuousKeyedMessages | UseCase::ContinuousLentMessages => matches!(
+            UseCase::ContinuousKeyedMessages => matches!(
                 self,
-                Self::Blake3 | Self::Blake3ServilSt | Self::Blake3Rayon | Self::Blake3ServilMt
+                Self::Blake3
+                    | Self::Blake3ServilSt
+                    | Self::Blake3Rayon
+                    | Self::Blake3ServilMt
+                    | Self::Blake3CommonwareSt
+            ),
+            UseCase::ContinuousLentMessages => matches!(
+                self,
+                Self::Blake3
+                    | Self::Blake3ServilSt
+                    | Self::Blake3Rayon
+                    | Self::Blake3ServilMt
+                    | Self::Blake3CommonwareSt
+                    | Self::Blake3CommonwareMt
             ),
             UseCase::OneMessage
             | UseCase::IdleOneMessage
@@ -1655,8 +1698,8 @@ impl Algorithm {
             | UseCase::Interleaved
             | UseCase::Collection
             | UseCase::ContinuousCollection => true,
-            /* A tree's layers are batches: BLAKE3 official mt has no batch call. */
-            UseCase::MerkleTree => !matches!(self, Self::Blake3Rayon),
+            /* A tree's layers are keyed batches: BLAKE3 official mt and Commonware mt have no keyed batch call. */
+            UseCase::MerkleTree => !matches!(self, Self::Blake3Rayon | Self::Blake3CommonwareMt),
             UseCase::InterleavedTurn
             | UseCase::IdleInterleavedTurn
             | UseCase::BriefIdleInterleavedTurn
@@ -1679,7 +1722,11 @@ impl Algorithm {
             | Self::Blake3ServilMt
             | Self::Sha3_256
             | Self::Sha256Vg
-            | Self::Sha3_256Vg => Ok(()),
+            | Self::Sha3_256Vg
+            | Self::Blake3CommonwareSt
+            | Self::Blake3CommonwareMt
+            | Self::Sha256Commonware
+            | Self::Sha3_256Commonware => Ok(()),
             Self::Sha256CommonCrypto => {
                 if cfg!(target_vendor = "apple") {
                     Ok(())
@@ -1703,6 +1750,10 @@ impl Algorithm {
             Self::Sha3_256 => "SHA3-256",
             Self::Sha256Vg => "SHA-256 VG",
             Self::Sha3_256Vg => "SHA3-256 VG",
+            Self::Blake3CommonwareSt => "BLAKE3 commonware st",
+            Self::Blake3CommonwareMt => "BLAKE3 commonware mt",
+            Self::Sha256Commonware => "SHA-256 commonware",
+            Self::Sha3_256Commonware => "SHA3-256 commonware",
         }
     }
 
@@ -1725,6 +1776,9 @@ impl Algorithm {
             Self::Sha3_256 => "#db2777",
             Self::Sha256Vg => "#b45309",
             Self::Sha3_256Vg => "#9d174d",
+            Self::Blake3CommonwareSt | Self::Blake3CommonwareMt => "#0d9488",
+            Self::Sha256Commonware => "#d97706",
+            Self::Sha3_256Commonware => "#9333ea",
         }
     }
 
@@ -1732,7 +1786,10 @@ impl Algorithm {
     /// its single-threaded form's colour with a pattern of its own, and
     /// the one kind the shared scenario measures (Scenario::measures).
     fn multithreaded(self) -> bool {
-        matches!(self, Self::Blake3Rayon | Self::Blake3ServilMt)
+        matches!(
+            self,
+            Self::Blake3Rayon | Self::Blake3ServilMt | Self::Blake3CommonwareMt
+        )
     }
 
     /// The Cargo.lock description of the crate that implements this contender.
@@ -1748,6 +1805,9 @@ impl Algorithm {
             Self::Blake3ServilMt => BLAKE3_SERVIL_SOURCE_INFO,
             Self::Sha3_256 => SHA3_SOURCE_INFO,
             Self::Sha256Vg | Self::Sha3_256Vg => VERIFIED_GARBAGE_SOURCE_INFO,
+            Self::Blake3CommonwareSt | Self::Blake3CommonwareMt => COMMONWARE_BLAKE3_SOURCE_INFO,
+            Self::Sha256Commonware => COMMONWARE_SHA2_SOURCE_INFO,
+            Self::Sha3_256Commonware => COMMONWARE_KECCAK_SOURCE_INFO,
         }
     }
 
@@ -1763,6 +1823,10 @@ impl Algorithm {
             | Self::Sha3_256
             | Self::Sha256Vg
             | Self::Sha3_256Vg => "single-threaded",
+            Self::Blake3CommonwareSt => "single-threaded; commonware_cryptography_blake3::hash for one message, hash_pairs for 64-byte batches, hash_many for longer batches and collections",
+            Self::Blake3CommonwareMt => "multithreaded; commonware_cryptography_blake3::Blake3::hash_across and hash_many on commonware_parallel::Rayon's default topology-aware adaptive pool",
+            Self::Sha256Commonware => "single-threaded; commonware_cryptography_sha2::sha256::hash for one message, hash_many for batches and collections",
+            Self::Sha3_256Commonware => "single-threaded; commonware_cryptography_keccak::hash for one message, hash_many for batches and collections",
             Self::Blake3ServilSt => "single-threaded; convenience::hash for one message after a gap and throughput::hash_blocks for one after another, throughput::hash_many for a batch, throughput::update_each per turn of pieces for many messages at once",
             Self::Blake3Rayon => "multithreaded; Hasher::update_rayon (per piece, for a stream) on Rayon's global pool, the crate's own multithreading as a program gets it by default: the tree splits recursively over the pool, and inputs under a few chunks stay on the caller's thread",
             Self::Blake3ServilMt => "multithreaded; throughput::hash_multithreaded for one message, throughput::hash_many_multithreaded for a batch; owned continuous loads, receiving, and a turn of many open messages' pieces through throughput::Pipeline, lent buffers through synchronous calls (many open messages' pieces through throughput::update_each): BLAKE3-Servil chooses when to wake its worker threads",
@@ -2591,6 +2655,8 @@ and, for the multithreaded contenders, as two programs at once
 
 Keys: blake3-servil-st, blake3-servil-mt, sha256, sha256-ring,
       blake3-official, blake3-official-mt,
+      blake3-commonware-st, blake3-commonware-mt,
+      sha256-commonware, sha3-256-commonware,
       sha1dc, sha256-cc, sha3-256, sha256-vg, sha3-256-vg
 
 A run takes under a minute (the default contenders) or two (--all): every
@@ -4767,7 +4833,84 @@ fn one_message_call(algorithm: Algorithm) -> fn(&[blake3_servil::throughput::Blo
                     .as_bytes(),
             )
         },
+        Algorithm::Blake3CommonwareSt => |blocks, len| {
+            use_digest(commonware_cryptography_blake3::hash(&Block::bytes(blocks)[..len]).as_bytes())
+        },
+        Algorithm::Blake3CommonwareMt => |blocks, len| {
+            use commonware_cryptography::Hasher as _;
+            let input = &Block::bytes(blocks)[..len];
+            use_digest(
+                commonware_cryptography_blake3::Blake3::hash_across(&[input], commonware_rayon())
+                    .as_ref(),
+            )
+        },
+        Algorithm::Sha256Commonware => |blocks, len| {
+            use_digest(&commonware_cryptography_sha2::sha256::hash(
+                &Block::bytes(blocks)[..len],
+            ))
+        },
+        Algorithm::Sha3_256Commonware => |blocks, len| {
+            use_digest(&commonware_cryptography_keccak::hash(
+                &Block::bytes(blocks)[..len],
+            ))
+        },
     }
+}
+
+thread_local! {
+    /// Kept digest output buffer for Commonware single-threaded batch calls
+    /// (`hash_pairs` / `hash_many`), avoiding per-batch allocation in lent cells.
+    static COMMONWARE_DIGESTS: std::cell::RefCell<Vec<[u8; 32]>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Run a Commonware single-threaded batch call over `messages` back-to-back
+/// `message_len`-byte inputs using zero-copy `[u8; 64]` / `[u8; 4096]` chunk
+/// slices where possible and a kept thread-local digest buffer.
+#[inline(always)]
+fn commonware_st_batch<'a>(
+    input: &'a [u8],
+    messages: usize,
+    message_len: usize,
+    iterations: usize,
+    call_64: impl Fn(&[[u8; 64]], &mut [[u8; 32]]),
+    call_4096: impl Fn(&[[u8; 4096]], &mut [[u8; 32]]),
+    call_var: impl Fn(&[&'a [u8]], &mut [[u8; 32]]),
+    mut consume: impl FnMut(&[u8]),
+) {
+    COMMONWARE_DIGESTS.with(|cell| {
+        let mut digests = cell.borrow_mut();
+        if digests.len() < messages {
+            digests.resize(messages, [0u8; 32]);
+        }
+        let out = &mut digests[..messages];
+        if message_len == 64 {
+            let (chunks, rem) = input.as_chunks::<64>();
+            debug_assert!(rem.is_empty() && chunks.len() == messages);
+            for _ in 0..iterations {
+                call_64(black_box(chunks), out);
+                for d in out.iter() {
+                    consume(d);
+                }
+            }
+        } else if message_len == 4096 {
+            let (chunks, rem) = input.as_chunks::<4096>();
+            debug_assert!(rem.is_empty() && chunks.len() == messages);
+            for _ in 0..iterations {
+                call_4096(black_box(chunks), out);
+                for d in out.iter() {
+                    consume(d);
+                }
+            }
+        } else {
+            let slices: Vec<&[u8]> = input.chunks_exact(message_len).collect();
+            for _ in 0..iterations {
+                call_var(black_box(&slices), out);
+                for d in out.iter() {
+                    consume(d);
+                }
+            }
+        }
+    });
 }
 
 thread_local! {
@@ -4841,7 +4984,7 @@ fn hash_batch_dispatch(
             }
         };
     }
-    each_contender!(0 1 2 3 4 5 6 7 8 9 10)
+    each_contender!(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14)
 }
 
 /// One cell's timed batches: contender `A` (its place in Algorithm::ALL)
@@ -5188,6 +5331,115 @@ fn hash_messages(
             },
             consume,
         ),
+        Algorithm::Blake3CommonwareSt if !batch => each_message(
+            input,
+            message_len,
+            iterations,
+            |m| *commonware_cryptography_blake3::hash(m).as_bytes(),
+            consume,
+        ),
+        Algorithm::Blake3CommonwareSt => commonware_st_batch(
+            input,
+            messages,
+            message_len,
+            iterations,
+            commonware_cryptography_blake3::hash_pairs,
+            commonware_cryptography_blake3::hash_many,
+            commonware_cryptography_blake3::hash_many,
+            consume,
+        ),
+        Algorithm::Blake3CommonwareMt if !batch => {
+            use commonware_cryptography::Hasher as _;
+            let strategy = commonware_rayon();
+            each_message(
+                input,
+                message_len,
+                iterations,
+                |m| {
+                    let mut digest = [0u8; 32];
+                    digest.copy_from_slice(
+                        commonware_cryptography_blake3::Blake3::hash_across(&[m], strategy)
+                            .as_ref(),
+                    );
+                    digest
+                },
+                consume,
+            )
+        }
+        Algorithm::Blake3CommonwareMt => {
+            use commonware_cryptography::Hasher as _;
+            let strategy = commonware_rayon();
+            if message_len == 64 {
+                let (chunks, rem) = input.as_chunks::<64>();
+                debug_assert!(rem.is_empty() && chunks.len() == messages);
+                for _ in 0..iterations {
+                    let digests = commonware_cryptography_blake3::Blake3::hash_many(
+                        black_box(chunks),
+                        strategy,
+                    );
+                    for d in &digests {
+                        consume(d.as_ref());
+                    }
+                }
+            } else if message_len == 4096 {
+                let (chunks, rem) = input.as_chunks::<4096>();
+                debug_assert!(rem.is_empty() && chunks.len() == messages);
+                for _ in 0..iterations {
+                    let digests = commonware_cryptography_blake3::Blake3::hash_many(
+                        black_box(chunks),
+                        strategy,
+                    );
+                    for d in &digests {
+                        consume(d.as_ref());
+                    }
+                }
+            } else {
+                let slices: Vec<&[u8]> = input.chunks_exact(message_len).collect();
+                for _ in 0..iterations {
+                    let digests = commonware_cryptography_blake3::Blake3::hash_many(
+                        black_box(&slices),
+                        strategy,
+                    );
+                    for d in &digests {
+                        consume(d.as_ref());
+                    }
+                }
+            }
+        }
+        Algorithm::Sha256Commonware if !batch => each_message(
+            input,
+            message_len,
+            iterations,
+            commonware_cryptography_sha2::sha256::hash,
+            consume,
+        ),
+        Algorithm::Sha256Commonware => commonware_st_batch(
+            input,
+            messages,
+            message_len,
+            iterations,
+            commonware_cryptography_sha2::sha256::hash_many,
+            commonware_cryptography_sha2::sha256::hash_many,
+            commonware_cryptography_sha2::sha256::hash_many,
+            consume,
+        ),
+        Algorithm::Sha3_256Commonware if !batch => each_message(
+            input,
+            message_len,
+            iterations,
+            commonware_cryptography_keccak::hash,
+            consume,
+        ),
+        Algorithm::Sha3_256Commonware => commonware_st_batch(
+            input,
+            messages,
+            message_len,
+            iterations,
+            commonware_cryptography_keccak::hash_many,
+            commonware_cryptography_keccak::hash_many,
+            commonware_cryptography_keccak::hash_many,
+            consume,
+        ),
     }
 }
 
@@ -5316,6 +5568,63 @@ fn hash_collection(
             each(blake3_servil::Mode::Plain, black_box(&slices), &mut digests);
             for digest in &digests {
                 consume(digest);
+            }
+        }
+        return;
+    }
+    if matches!(
+        algorithm,
+        Algorithm::Blake3CommonwareSt
+            | Algorithm::Blake3CommonwareMt
+            | Algorithm::Sha256Commonware
+            | Algorithm::Sha3_256Commonware
+    ) {
+        let slices: Vec<&[u8]> = items
+            .iter()
+            .map(|&(offset, len)| &input[offset..offset + len])
+            .collect();
+        match algorithm {
+            Algorithm::Blake3CommonwareMt => {
+                use commonware_cryptography::Hasher as _;
+                let strategy = commonware_rayon();
+                for _ in 0..iterations {
+                    let digests = commonware_cryptography_blake3::Blake3::hash_many(
+                        black_box(&slices),
+                        strategy,
+                    );
+                    for digest in &digests {
+                        consume(digest.as_ref());
+                    }
+                }
+            }
+            _ => {
+                let mut digests = vec![[0u8; 32]; slices.len()];
+                for _ in 0..iterations {
+                    match algorithm {
+                        Algorithm::Blake3CommonwareSt => {
+                            commonware_cryptography_blake3::hash_many(
+                                black_box(&slices),
+                                &mut digests,
+                            );
+                        }
+                        Algorithm::Sha256Commonware => {
+                            commonware_cryptography_sha2::sha256::hash_many(
+                                black_box(&slices),
+                                &mut digests,
+                            );
+                        }
+                        Algorithm::Sha3_256Commonware => {
+                            commonware_cryptography_keccak::hash_many(
+                                black_box(&slices),
+                                &mut digests,
+                            );
+                        }
+                        _ => unreachable!(),
+                    }
+                    for digest in &digests {
+                        consume(digest);
+                    }
+                }
             }
         }
         return;
@@ -5576,6 +5885,60 @@ fn hash_interleaved(
                 per_piece(|h: &mut verified_garbage::hashes::sha3::Sha3_256, p| h.update(p)),
             ),
             per_message(verified_garbage::hashes::sha3::Sha3_256::default, |h| {
+                h.finalize()
+            }),
+            consume,
+        ),
+        Algorithm::Blake3CommonwareSt | Algorithm::Blake3CommonwareMt => each_interleaved(
+            key,
+            spec,
+            input,
+            budget,
+            iterations,
+            commonware_cryptography_blake3::Hasher::new,
+            read_into_buffer(
+                spec,
+                per_piece(|h: &mut commonware_cryptography_blake3::Hasher, p| {
+                    h.update(p);
+                }),
+            ),
+            per_message(commonware_cryptography_blake3::Hasher::new, |h| {
+                *h.finalize().as_bytes()
+            }),
+            consume,
+        ),
+        Algorithm::Sha256Commonware => each_interleaved(
+            key,
+            spec,
+            input,
+            budget,
+            iterations,
+            commonware_cryptography_sha2::sha256::Hasher::new,
+            read_into_buffer(
+                spec,
+                per_piece(|h: &mut commonware_cryptography_sha2::sha256::Hasher, p| {
+                    h.update(p);
+                }),
+            ),
+            per_message(commonware_cryptography_sha2::sha256::Hasher::new, |h| {
+                h.finalize()
+            }),
+            consume,
+        ),
+        Algorithm::Sha3_256Commonware => each_interleaved(
+            key,
+            spec,
+            input,
+            budget,
+            iterations,
+            commonware_cryptography_keccak::Hasher::new,
+            read_into_buffer(
+                spec,
+                per_piece(|h: &mut commonware_cryptography_keccak::Hasher, p| {
+                    h.update(p);
+                }),
+            ),
+            per_message(commonware_cryptography_keccak::Hasher::new, |h| {
                 h.finalize()
             }),
             consume,
@@ -5898,6 +6261,21 @@ fn hash_continuous_keyed_messages(
                 hasher.update_rayon(buffer);
                 consume(hasher.finalize().as_bytes());
             }
+            Algorithm::Blake3CommonwareSt if len <= PIECE_LEN => {
+                buffer.clear();
+                buffer.extend_from_slice(black_box(input));
+                let hash = commonware_cryptography_blake3::keyed_hash(key, buffer);
+                consume(hash.as_bytes());
+            }
+            Algorithm::Blake3CommonwareSt => {
+                let mut hasher = commonware_cryptography_blake3::Hasher::new_keyed(key);
+                for piece in black_box(input).chunks(PIECE_LEN) {
+                    buffer.clear();
+                    buffer.extend_from_slice(piece);
+                    hasher.update(buffer);
+                }
+                consume(hasher.finalize().as_bytes());
+            }
             _ => unreachable!("ContinuousKeyedMessages measures only BLAKE3 contenders"),
         }
     }
@@ -6130,7 +6508,28 @@ fn hash_tree_layer(
             },
             consume,
         ),
-        Algorithm::Blake3Rayon => {
+        Algorithm::Blake3CommonwareSt => each_message(
+            input,
+            message_len,
+            1,
+            |m| *commonware_cryptography_blake3::keyed_hash(node.key(), m).as_bytes(),
+            consume,
+        ),
+        Algorithm::Sha256Commonware => each_message(
+            input,
+            message_len,
+            1,
+            |m| commonware_cryptography_sha2::sha256::hash_parts(&[&prefix, m]),
+            consume,
+        ),
+        Algorithm::Sha3_256Commonware => each_message(
+            input,
+            message_len,
+            1,
+            |m| commonware_cryptography_keccak::hash_parts(&[&prefix, m]),
+            consume,
+        ),
+        Algorithm::Blake3Rayon | Algorithm::Blake3CommonwareMt => {
             panic!("{} takes no part in a Merkle tree", algorithm.key())
         }
     }
@@ -7780,6 +8179,10 @@ fn column_heading(algorithm: Algorithm) -> &'static str {
         Algorithm::Sha256Ring => "SHA-256 ring",
         Algorithm::Blake3ServilSt => "B3 servil st",
         Algorithm::Blake3ServilMt => "B3 servil mt",
+        Algorithm::Blake3CommonwareSt => "B3 cw st",
+        Algorithm::Blake3CommonwareMt => "B3 cw mt",
+        Algorithm::Sha256Commonware => "SHA-256 cw",
+        Algorithm::Sha3_256Commonware => "SHA3-256 cw",
         other => other.name(),
     }
 }
@@ -10697,6 +11100,22 @@ mod correctness_tests {
                 Algorithm::Sha3_256Vg,
                 "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a",
             ),
+            (
+                Algorithm::Blake3CommonwareSt,
+                "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262",
+            ),
+            (
+                Algorithm::Blake3CommonwareMt,
+                "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262",
+            ),
+            (
+                Algorithm::Sha256Commonware,
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            ),
+            (
+                Algorithm::Sha3_256Commonware,
+                "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a",
+            ),
         ] {
             let mut calls = 0;
             hash_batch(algorithm, &[], Point::one("", 0), 3, |digest| {
@@ -10705,6 +11124,68 @@ mod correctness_tests {
                 calls += 1;
             });
             assert_eq!(calls, 3);
+        }
+    }
+
+    #[test]
+    fn commonware_contenders_match_reference_across_one_shot_batches_and_collections() {
+        let (b64_buf, b64_at) = block_copy(&make_input(32 * 64));
+        let batch64_input = &b64_buf[b64_at..];
+        let p_b64 = Point::many("32", 32);
+        let p_b4k = *POINTS
+            .iter()
+            .find(|p| p.use_case == UseCase::ManyLongMessages)
+            .expect("ManyLongMessages point exists");
+        let (b4k_buf, b4k_at) = block_copy(&make_input(p_b4k.bytes));
+        let batch4k_input = &b4k_buf[b4k_at..];
+        let p_col = *POINTS
+            .iter()
+            .find(|p| p.use_case == UseCase::Collection)
+            .expect("Collection point exists");
+        let (col_buf, col_at) = block_copy(&make_input(input_len(p_col)));
+        let col_input = &col_buf[col_at..];
+
+        let collect = |alg: Algorithm, input: &[u8], pt: Point| -> Vec<u8> {
+            let mut out = Vec::new();
+            hash_batch(alg, input, pt, 1, |d| out.extend_from_slice(d));
+            out
+        };
+
+        for (cw, reference) in [
+            (Algorithm::Blake3CommonwareSt, Algorithm::Blake3),
+            (Algorithm::Blake3CommonwareMt, Algorithm::Blake3),
+            (Algorithm::Sha256Commonware, Algorithm::Sha256),
+            (Algorithm::Sha3_256Commonware, Algorithm::Sha3_256),
+        ] {
+            for len in [0usize, 32, 64, 1024, 4096, 65_536] {
+                let (buf, at) = block_copy(&make_input(len));
+                let input = &buf[at..];
+                let pt = Point::one("", len);
+                assert_eq!(
+                    collect(cw, input, pt),
+                    collect(reference, input, pt),
+                    "{} one-shot {len} B",
+                    cw.key()
+                );
+            }
+            assert_eq!(
+                collect(cw, &batch64_input, p_b64),
+                collect(reference, &batch64_input, p_b64),
+                "{} ManyMessages 32x64 B",
+                cw.key()
+            );
+            assert_eq!(
+                collect(cw, &batch4k_input, p_b4k),
+                collect(reference, &batch4k_input, p_b4k),
+                "{} ManyLongMessages 12x4096 B",
+                cw.key()
+            );
+            assert_eq!(
+                collect(cw, &col_input, p_col),
+                collect(reference, &col_input, p_col),
+                "{} Collection",
+                cw.key()
+            );
         }
     }
 

@@ -30,7 +30,8 @@ read as alike. The
 documents that explain the benchmark (README, METHODOLOGY, CONTRIBUTING,
 the notes) may still change, to say it better.
 
-**Changes for the next release, November 20–December 17, 2026** (Devon Jonte's decisions, each dated):
+**Changes for the next release, November 20–December 24, 2026** (Devon Jonte's decisions, each dated):
+- **Commonware secure hash contenders (`blake3-commonware-st`, `blake3-commonware-mt`, `sha256-commonware`, `sha3-256-commonware`)** (Devon Jonte, December 24, 2026; requested by Zooko): adds `commonware-cryptography-{blake3,sha2,keccak}` (`2026.12.0`, built on `commonware-simd` and `commonware-parallel`) as four contenders across single-shot, batched (`hash_pairs` / `hash_many` / `Blake3::hash_many`), incremental, interleaved, collection, and Merkle tree workloads, with `blake3-commonware-mt` joining `shared contenders` alongside `blake3-official-mt` and `blake3-servil-mt`.
 - **The pin is BLAKE3-Servil 0.20.0** (Devon Jonte, December 17, 2026):
   commit `b11ce5e5f98016088c3c23edce871816207e6ec9`, the 0.20.0 version
   commit, two commits after the `3094a39a` pinned on December 13 (the
@@ -1622,7 +1623,7 @@ receive trace: 16777216 B per message; fragment cycle 1448, 4096, 16384, 65536 B
 scenarios: solo, shared-one-cache, shared-two-caches, shared-os
 shared measures: ContinuousMessages, ContinuousBatches, LentMessages, Interleaved, Collection, LentBatches, ContinuousCollection, MerkleTree, ReceivingMessage, LentIncrementalMessage, ContinuousKeyedMessages, ContinuousLentMessages
 shared placements: two cores under one last-level cache; two cores under two (where the machine has two); where it offers no pair (macOS), wherever the OS runs them
-shared contenders: blake3-official-mt, blake3-servil-mt
+shared contenders: blake3-official-mt, blake3-servil-mt, blake3-commonware-mt
 blake3-servil-st IncrementalMessage: convenience::Hasher::new(Mode::Plain, None), one update of the complete message, finalize and consume; fresh hasher per call after other work; same prepared-input copy and alignment as OneMessage
 blake3-servil-mt IncrementalMessage: convenience::Hasher::new(Mode::Plain, None), one throughput::update_multithreaded of the complete message, finalize and consume; fresh hasher per call after other work; same prepared-input copy and alignment as OneMessage
 blake3-servil-st LentIncrementalMessage: convenience::Hasher::new(Mode::Plain, None), one update of the complete message, finalize and consume; fresh hasher per nonstop call; same kept-buffer input copy as LentMessages

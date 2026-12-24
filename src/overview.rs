@@ -326,6 +326,7 @@ fn hashing_bars(
         Algorithm::Sha256Ring,
         Algorithm::Sha256CommonCrypto,
         Algorithm::Sha256Vg,
+        Algorithm::Sha256Commonware,
     ]
     .into_iter()
     .filter_map(|a| cell(file, &key(a)).map(|s| (a, mean_q64(s), s)))
@@ -343,6 +344,7 @@ fn hashing_bars(
                 Algorithm::Sha256 => "the sha2 crate",
                 Algorithm::Sha256Ring => "ring's",
                 Algorithm::Sha256Vg => "verified-garbage's",
+                Algorithm::Sha256Commonware => "commonware's",
                 _ => "CommonCrypto's",
             },
         });
@@ -1126,6 +1128,7 @@ pub fn html(all: &[Row]) -> String {
         Algorithm::Sha256Ring.key(),
         Algorithm::Sha256CommonCrypto.key(),
         Algorithm::Sha256Vg.key(),
+        Algorithm::Sha256Commonware.key(),
     ];
     drawn.sort_by_key(|(_, id, _, _)| order.iter().position(|o| o == id).unwrap_or(usize::MAX));
     // A library's two forms, single- and multi-threaded, stand one above

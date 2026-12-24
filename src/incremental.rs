@@ -72,6 +72,27 @@ pub(crate) fn hash(algorithm: Algorithm, pieces: Pieces, mut consume: impl FnMut
             pieces(&mut |p| h.update(p));
             consume(&h.finalize());
         }
+        Algorithm::Blake3CommonwareSt | Algorithm::Blake3CommonwareMt => {
+            let mut h = commonware_cryptography_blake3::Hasher::new();
+            pieces(&mut |p| {
+                h.update(p);
+            });
+            consume(h.finalize().as_bytes());
+        }
+        Algorithm::Sha256Commonware => {
+            let mut h = commonware_cryptography_sha2::sha256::Hasher::new();
+            pieces(&mut |p| {
+                h.update(p);
+            });
+            consume(&h.finalize());
+        }
+        Algorithm::Sha3_256Commonware => {
+            let mut h = commonware_cryptography_keccak::Hasher::new();
+            pieces(&mut |p| {
+                h.update(p);
+            });
+            consume(&h.finalize());
+        }
     }
 }
 
@@ -95,7 +116,7 @@ pub(crate) fn call(algorithm: Algorithm) -> fn(&[u8], usize) {
             }
         };
     }
-    calls!(0 1 2 3 4 5 6 7 8 9 10)
+    calls!(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14)
 }
 
 #[cfg(test)]
@@ -109,17 +130,20 @@ mod tests {
             Algorithm::Blake3
             | Algorithm::Blake3Rayon
             | Algorithm::Blake3ServilSt
-            | Algorithm::Blake3ServilMt => {
+            | Algorithm::Blake3ServilMt
+            | Algorithm::Blake3CommonwareSt
+            | Algorithm::Blake3CommonwareMt => {
                 "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85"
             }
             Algorithm::Sha256
             | Algorithm::Sha256Ring
             | Algorithm::Sha256CommonCrypto
-            | Algorithm::Sha256Vg => {
+            | Algorithm::Sha256Vg
+            | Algorithm::Sha256Commonware => {
                 "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
             }
             Algorithm::Sha1Dc => "a9993e364706816aba3e25717850c26c9cd0d89d",
-            Algorithm::Sha3_256 | Algorithm::Sha3_256Vg => {
+            Algorithm::Sha3_256 | Algorithm::Sha3_256Vg | Algorithm::Sha3_256Commonware => {
                 "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532"
             }
         }
