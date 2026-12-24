@@ -308,11 +308,65 @@ const SHOW = { cost: false };
 const shown = nsPerByte => SHOW.cost ? nsPerByte : 1 / nsPerByte;
 /* The chart open now (its cell's key), so a chip that redraws the page keeps it open. */
 let OPEN = null;
-let RUN_OPEN = false; /* the first section's record open: a #run link */
+let CLOSE_ZOOM = null;
+/* Prevent replaceState writes while applying an incoming URL fragment. */
+let RESTORING = false;
+let SCROLL_TIMER = null;
+let LAST_SCROLL_SYNC = 0;
+const keyOf = (S, i) => (S.keys && S.keys[i]) || S.names[i];
+const encVal = s => encodeURIComponent(s).replace(/%7C/gi, "|").replace(/%3A/gi, ":").replace(/%2C/gi, ",");
+/* Energy where any run counted it (a quiet machine's CPU package, solo cells). */
+const counted = m => SECTIONS.some(S => Object.values(S.cells).some(c => c[m].some(Boolean)));
+function encodeHash() {
+  const parts = [];
+  if (OPEN) parts.push("open=" + encVal(OPEN.startsWith("0:") ? OPEN.slice(2) : OPEN));
+  SECTIONS.forEach((S, si) => {
+    const now = S.shownNow || S.shown;
+    if (now.some((v, i) => Boolean(v) !== Boolean(S.shown[i]))) {
+      const picked = now.map((v, i) => v ? encVal(keyOf(S, i)) : null).filter(Boolean);
+      parts.push(`s${si}=${picked.join(",")}`);
+    }
+  });
+  if (!MEASURES.wall || MEASURES.cpu || MEASURES.energy) {
+    parts.push("m=" + ["wall", "cpu", "energy"].filter(k => MEASURES[k]).join(","));
+  }
+  if (SHOW.cost) parts.push("view=cost");
+  SECTIONS.forEach((S, si) => {
+    if (S.before[0] && S.besideNow === false) parts.push(`b${si}=0`);
+  });
+  const openRuns = SECTIONS.map((S, si) => S.runOpen ? String(si) : null).filter(Boolean);
+  if (openRuns.length) parts.push("run=" + openRuns.join(","));
+  const sy = Math.round(window.scrollY || 0), sx = Math.round(window.scrollX || 0);
+  if (sy > 0) parts.push("y=" + sy);
+  if (sx > 0) parts.push("x=" + sx);
+  return parts.length ? "#" + parts.join("&") : "";
+}
+function syncHash() {
+  if (RESTORING) return;
+  const next = encodeHash();
+  if (location.hash === next) return;
+  try { history.replaceState(null, "", next || (location.pathname + location.search)); } catch {}
+}
+function scheduleScrollHash() {
+  if (RESTORING) return;
+  const now = Date.now();
+  if (now - LAST_SCROLL_SYNC >= 100) {
+    LAST_SCROLL_SYNC = now;
+    if (SCROLL_TIMER) { clearTimeout(SCROLL_TIMER); SCROLL_TIMER = null; }
+    syncHash();
+    return;
+  }
+  if (!SCROLL_TIMER) {
+    SCROLL_TIMER = setTimeout(() => {
+      SCROLL_TIMER = null;
+      LAST_SCROLL_SYNC = Date.now();
+      syncHash();
+    }, 100 - (now - LAST_SCROLL_SYNC));
+  }
+}
 function render() {
   /* A redraw keeps the reader's place on the page. */
-  const scrolled = window.scrollY;
-  requestAnimationFrame(() => window.scrollTo(0, scrolled));
+  const sx = window.scrollX || 0, sy = window.scrollY || 0;
   const root = document.getElementById("sections");
   document.removeEventListener("keydown", window.onZoomKey || (() => {}));
   document.getElementById("tip").style.display = "none";
@@ -328,11 +382,9 @@ function render() {
   sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", SHOW.cost);
   sw.title = SHOW.cost ? "Lines are costs, nanoseconds per byte: lower is better. Click to show rates (higher is better)." : "Lines are rates, bytes per second: higher is better. Click to show costs (lower is better).";
   sw.innerHTML = `<span class="track"><span class="knob"></span></span><span class="dir">${SHOW.cost ? "↓ lower is better" : "↑ higher is better"}<span class="scale">, vertical log scale</span></span>`;
-  sw.onclick = () => { SHOW.cost = !SHOW.cost; AXIS = null; render(); reopen(); };
+  sw.onclick = () => { SHOW.cost = !SHOW.cost; AXIS = null; render(); reopen(); syncHash(); };
   measures.append(sw, "·");
   const icon = m => `<svg width="20" height="10"><line x1="2" x2="18" y1="5" y2="5" stroke="currentColor" stroke-width="${m === "cpu" ? 2.2 : 1.8}" ${m === "cpu" ? 'stroke-dasharray="0.1 3.5" stroke-linecap="round"' : m === "energy" ? 'stroke-dasharray="5 3"' : ""}/></svg>`;
-  /* Energy where any run counted it (a quiet machine's CPU package, solo cells). */
-  const counted = m => SECTIONS.some(S => Object.values(S.cells).some(c => c[m].some(Boolean)));
   const lines = SHOW.cost
     ? [["wall", "wall-clock ns per byte", false, "Nanoseconds the program waits per byte hashed."], ["cpu", "CPU ns per byte", true, "Nanoseconds of processor time per byte hashed, every thread of the program summed: what the hash costs the machine."], ["energy", "nJ per byte", false, "Nanojoules the CPU package used per byte hashed (solo cells; the whole package's, on a quiet machine)."]]
     : [["wall", "GB per wall-clock second", false, "Bytes hashed per second the program waits."], ["cpu", "GB per CPU second", true, "Bytes hashed per second of processor time, every thread of the program summed: higher is cheaper for the machine. A hash on one thread draws both lines together."], ["energy", "GB per joule", false, "Bytes hashed per joule the CPU package used (solo cells; the whole package's, on a quiet machine): higher is cheaper."]];
@@ -341,7 +393,7 @@ function render() {
     if (m !== "wall" && !counted(m)) { b.disabled = true; b.classList.add("off"); b.title = `This run counted no ${m === "cpu" ? "CPU time" : "energy"}.`; }
     else {
       if (!MEASURES[m]) b.classList.add("off");
-      b.onclick = () => { MEASURES[m] = !MEASURES[m]; AXIS = null; render(); reopen(); };
+      b.onclick = () => { MEASURES[m] = !MEASURES[m]; AXIS = null; render(); reopen(); syncHash(); };
     }
     measures.appendChild(b);
   }
@@ -352,16 +404,23 @@ function render() {
   SECTIONS.forEach((S, si) => {
     S.shownNow = S.shownNow || S.shown.slice();
     if (S.besideNow === undefined) S.besideNow = !!S.before[0];
+    if (S.runOpen === undefined) S.runOpen = false;
     const box = document.createElement("div");
     const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
     const rows = S.details.map(([k, v, a]) => `<dt>${esc(k)}</dt><dd>${a ? `<a href="${esc(a)}">${esc(v)}</a>` : esc(v)}</dd>`).join("");
     const vs = S.before[0] ? `<p class="about">Solid lines: ${esc(S.run)}. Dashed lines: ${esc(S.before[0])}, ${esc(S.before[1])}.</p>` : "";
-    box.innerHTML = `<h2>${S.title}</h2><p class="about">${esc(S.about)}</p>${vs}<details class="run"${si === 0 && RUN_OPEN ? " open" : ""}><summary>About this run</summary><dl>${rows}</dl></details>`;
+    box.innerHTML = `<h2>${S.title}</h2><p class="about">${esc(S.about)}</p>${vs}<details class="run"${S.runOpen ? " open" : ""}><summary>About this run</summary><dl>${rows}</dl></details>`;
+    const det = box.querySelector("details.run");
+    det.addEventListener("toggle", () => {
+      if (RESTORING || det.open === Boolean(S.runOpen)) return;
+      S.runOpen = det.open;
+      syncHash();
+    });
     const legend = document.createElement("div"); legend.className = "legend";
     S.names.forEach((nm, i) => {
       const b = document.createElement("button"); b.textContent = nm; b.style.setProperty("--c", swatch(S, i));
       if (!S.shownNow[i]) b.classList.add("off");
-      b.onclick = () => { S.shownNow[i] = !S.shownNow[i]; render(); reopen(); };
+      b.onclick = () => { S.shownNow[i] = !S.shownNow[i]; render(); reopen(); syncHash(); };
       legend.appendChild(b);
     });
     /* The earlier run beside this one: a chip that hides or shows its dashed lines. */
@@ -369,7 +428,7 @@ function render() {
       const b = document.createElement("button"); b.className = "beside" + (S.besideNow ? "" : " off");
       b.innerHTML = `<svg width="22" height="10"><line x1="1" x2="21" y1="5" y2="5" stroke="#6b7280" stroke-dasharray="4 3" stroke-width="1.6"/></svg> ${esc(S.before[0])}`;
       b.title = S.before[1];
-      b.onclick = () => { S.besideNow = !S.besideNow; render(); reopen(); };
+      b.onclick = () => { S.besideNow = !S.besideNow; render(); reopen(); syncHash(); };
       legend.appendChild(b);
     }
     box.appendChild(legend);
@@ -428,6 +487,10 @@ function render() {
     root.appendChild(box);
   });
   fitGrids();
+  if (!RESTORING) {
+    window.scrollTo(sx, sy);
+    requestAnimationFrame(() => window.scrollTo(sx, sy));
+  }
 }
 function tipHTML(S, q, k) {
   const M = MEASURES;
@@ -488,7 +551,7 @@ function open(S, grid, cell, q, row, col, layer) {
     b.textContent = S.names[i];
     if (!S.shownNow[i]) b.classList.add("off");
     b.title = S.shownNow[i] ? "hide its lines" : "show its lines";
-    b.onclick = () => { S.shownNow[i] = !S.shownNow[i]; render(); reopen(); };
+    b.onclick = () => { S.shownNow[i] = !S.shownNow[i]; render(); reopen(); syncHash(); };
     key.appendChild(b);
   });
   heading.appendChild(key);
@@ -528,40 +591,124 @@ function open(S, grid, cell, q, row, col, layer) {
   plot.onmousemove = e => { if (!touch) show(e); };
   /* A mouse leaving hides the values; after a touch, the emulated mouse events that follow a tap would hide what the tap showed, so they wait for the next tap. */
   plot.onmouseleave = () => { if (touch) return; tip.style.display = "none"; cur.setAttribute("visibility", "hidden"); };
-  const close = () => { OPEN = null; document.removeEventListener("click", outside); document.removeEventListener("keydown", onKey); tip.style.display = "none"; lit.forEach(h => h.classList.remove("lit")); z.remove(); };
-  z.querySelector(".close").onclick = close;
+  const close = (silent = false) => { OPEN = null; CLOSE_ZOOM = null; document.removeEventListener("click", outside); document.removeEventListener("keydown", onKey); tip.style.display = "none"; lit.forEach(h => h.classList.remove("lit")); z.remove(); if (!silent) syncHash(); };
+  CLOSE_ZOOM = close;
+  z.querySelector(".close").onclick = () => close(false);
   /* Escape puts it back too. */
-  const onKey = e => { if (e.key === "Escape") { document.removeEventListener("keydown", onKey); close(); } };
+  const onKey = e => { if (e.key === "Escape") { document.removeEventListener("keydown", onKey); close(false); } };
   document.addEventListener("keydown", onKey); window.onZoomKey = onKey;
-  plot.onclick = e => { if (touch) show(e); else close(); };
+  plot.onclick = e => { if (touch) show(e); else close(false); };
   /* A click anywhere else on the page puts it back too, except on the
      chips, which redraw it in place. */
-  const outside = e => { if (!z.isConnected) return document.removeEventListener("click", outside); if (!z.contains(e.target) && !e.target.closest(".measures, .legend")) close(); };
+  const outside = e => { if (!z.isConnected) return document.removeEventListener("click", outside); if (!z.contains(e.target) && !e.target.closest(".measures, .legend")) close(false); };
   setTimeout(() => document.addEventListener("click", outside));
+  syncHash();
 }
-render();
 /* A chip clicked inside an open chart: redraw, and open it again at full size at once. */
 function reopen() {
   const key = OPEN; if (!key) return;
   const cell = document.querySelector(`.cell[data-key="${CSS.escape(key)}"]`);
   if (cell) cell.click(); else OPEN = null;
 }
-/* A link to one chart (#solo|one|lent, or #1:solo|file|cached for a later section) opens it. */
-function openFromHash() {
-  if (location.hash.length < 2) return;
-  // #run opens the run's record (the overview links each machine's line to it).
-  if (location.hash === "#run") {
-    RUN_OPEN = true; render();
-    document.querySelector("details.run").scrollIntoView({ block: "start" });
-    return;
+/* Decode the URL fragment (either a structured state #open=...&s0=...&y=... or a
+   shorthand link #run / #solo|one|lent / #1:solo|file|cached) and restore the
+   visible controls, scroll position, and open chart. */
+function applyHash() {
+  if (CLOSE_ZOOM) CLOSE_ZOOM(true);
+  RESTORING = true;
+  if (SCROLL_TIMER) { clearTimeout(SCROLL_TIMER); SCROLL_TIMER = null; }
+  MEASURES.wall = true; MEASURES.cpu = false; MEASURES.energy = false;
+  SHOW.cost = false;
+  AXIS = null;
+  OPEN = null;
+  SECTIONS.forEach(S => {
+    S.shownNow = S.shown.slice();
+    S.besideNow = !!S.before[0];
+    S.runOpen = false;
+  });
+  let wantOpen = null, centerCell = false, scrollToRun = false;
+  let hasScroll = false, wantX = 0, wantY = 0;
+  const raw = location.hash.length > 1 ? location.hash.slice(1) : "";
+  if (raw === "run") {
+    if (SECTIONS[0]) SECTIONS[0].runOpen = true;
+    scrollToRun = true;
+  } else if (raw && !raw.includes("=")) {
+    const decoded = decodeURIComponent(raw);
+    wantOpen = decoded.includes(":") ? decoded : "0:" + decoded;
+    centerCell = true;
+  } else if (raw) {
+    for (const part of raw.split("&")) {
+      if (!part) continue;
+      const eq = part.indexOf("=");
+      const k = eq < 0 ? part : part.slice(0, eq);
+      const v = eq < 0 ? "" : decodeURIComponent(part.slice(eq + 1));
+      if (k === "open" && v) {
+        wantOpen = v.includes(":") ? v : "0:" + v;
+      } else if (k === "view") {
+        SHOW.cost = v === "cost";
+      } else if (k === "m") {
+        const picked = new Set(v ? v.split(",") : []);
+        MEASURES.wall = picked.has("wall");
+        MEASURES.cpu = picked.has("cpu") && counted("cpu");
+        MEASURES.energy = picked.has("energy") && counted("energy");
+      } else if (k === "run") {
+        const idxs = v ? v.split(",").map(Number) : [0];
+        for (const si of idxs) if (SECTIONS[si]) SECTIONS[si].runOpen = true;
+        if (!wantOpen) scrollToRun = true;
+      } else if (k === "y") {
+        const n = Number(v);
+        if (Number.isFinite(n) && n >= 0) { wantY = Math.round(n); hasScroll = true; }
+      } else if (k === "x") {
+        const n = Number(v);
+        if (Number.isFinite(n) && n >= 0) { wantX = Math.round(n); hasScroll = true; }
+      } else if (/^s\d+$/.test(k)) {
+        const S = SECTIONS[Number(k.slice(1))];
+        if (S) {
+          const picked = new Set(v ? v.split(",") : []);
+          S.shownNow = S.names.map((nm, i) => picked.has(keyOf(S, i)) || picked.has(nm));
+        }
+      } else if (/^b\d+$/.test(k)) {
+        const S = SECTIONS[Number(k.slice(1))];
+        if (S && S.before[0]) S.besideNow = v !== "0" && v !== "false";
+      }
+    }
   }
-  const want = decodeURIComponent(location.hash.slice(1)), key = want.includes(":") ? want : "0:" + want;
-  const cell = document.querySelector(`.cell[data-key="${CSS.escape(key)}"]`);
-  if (!cell || document.querySelector(".zoom")) return;
-  cell.scrollIntoView({ block: "center" });
-  cell.click();
+  render();
+  const restorePosAndOpen = () => {
+    if (hasScroll) {
+      window.scrollTo(wantX, wantY);
+    } else if (scrollToRun) {
+      const det = document.querySelector("details.run[open]") || document.querySelector("details.run");
+      if (det) det.scrollIntoView({ block: "start" });
+    }
+    if (wantOpen) {
+      const cell = document.querySelector(`.cell[data-key="${CSS.escape(wantOpen)}"]`);
+      if (cell) {
+        if (centerCell && !hasScroll) cell.scrollIntoView({ block: "center" });
+        if (!document.querySelector(".zoom")) cell.click();
+      }
+    }
+  };
+  if (hasScroll && "scrollRestoration" in history) history.scrollRestoration = "manual";
+  restorePosAndOpen();
+  requestAnimationFrame(() => {
+    if (hasScroll) {
+      window.scrollTo(wantX, wantY);
+      if (wantOpen) {
+        if (CLOSE_ZOOM) CLOSE_ZOOM(true);
+        restorePosAndOpen();
+      }
+    }
+    requestAnimationFrame(() => { RESTORING = false; });
+  });
 }
-// After the page has laid out, so nothing moves the chart afterwards.
-if (document.readyState === "complete") openFromHash(); else addEventListener("load", openFromHash);
-window.addEventListener("hashchange", openFromHash);
+applyHash();
+if (document.readyState !== "complete") addEventListener("load", () => { if (location.hash.length > 1) applyHash(); });
+window.addEventListener("hashchange", applyHash);
+window.addEventListener("scroll", scheduleScrollHash, { passive: true });
+window.addEventListener("scrollend", () => {
+  if (SCROLL_TIMER) { clearTimeout(SCROLL_TIMER); SCROLL_TIMER = null; }
+  LAST_SCROLL_SYNC = Date.now();
+  syncHash();
+}, { passive: true });
 </script></body></html>

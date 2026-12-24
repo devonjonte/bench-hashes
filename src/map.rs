@@ -301,6 +301,9 @@ struct Section {
     cols: Vec<(&'static str, &'static str, &'static str)>,
     layers: Vec<(&'static str, &'static str, &'static str)>,
     names: Vec<String>,
+    /// Stable contender keys used in URL fragments (`Algorithm::key()` for
+    /// hashing; `b3sum.samples.tsv` keys for b3sum).
+    keys: Vec<String>,
     colors: Vec<String>,
     /// Each contender's pattern: a library's multi-threaded form is drawn
     /// in its single-threaded form's colour, as a double line.
@@ -332,6 +335,12 @@ impl Section {
             .names
             .iter()
             .map(|n| json(n))
+            .collect::<Vec<_>>()
+            .join(",");
+        let keys = self
+            .keys
+            .iter()
+            .map(|k| json(k))
             .collect::<Vec<_>>()
             .join(",");
         let colors = self
@@ -370,8 +379,8 @@ impl Section {
             .map(|(a, b, c)| format!("[{},{},{}]", json(a), json(b), json(c)))
             .collect::<Vec<_>>()
             .join(",");
-        format!("{{\"title\":{},\"rows\":[{}],\"cols\":[{}],\"layers\":[{}],\"names\":[{}],\"colors\":[{}],\"striped\":[{}],\"ours\":[{}],\"shown\":[{}],\"cells\":{{{}}},\"about\":{},\"details\":[{}],\"run\":{},\"before\":[{},{}]}}",
-            json(self.title), triples(&self.rows), triples(&self.cols), triples(&self.layers), names, colors, striped, ours, shown, cells, json(&self.about), details, json(&self.run), json(&self.before.0), json(&self.before.1))
+        format!("{{\"title\":{},\"rows\":[{}],\"cols\":[{}],\"layers\":[{}],\"names\":[{}],\"keys\":[{}],\"colors\":[{}],\"striped\":[{}],\"ours\":[{}],\"shown\":[{}],\"cells\":{{{}}},\"about\":{},\"details\":[{}],\"run\":{},\"before\":[{},{}]}}",
+            json(self.title), triples(&self.rows), triples(&self.cols), triples(&self.layers), names, keys, colors, striped, ours, shown, cells, json(&self.about), details, json(&self.run), json(&self.before.0), json(&self.before.1))
     }
 }
 
@@ -747,6 +756,7 @@ fn hashing(path: &Path) -> Section {
                 _ => a.name().to_owned(),
             }).collect()
         },
+        keys: algorithms.iter().map(|a| a.key().to_owned()).collect(),
         colors: algorithms.iter().map(|a| a.color()).map(str::to_owned).collect(),
         striped: algorithms.iter().map(|a| a.multithreaded()).collect(),
         ours: algorithms.iter().map(|a| matches!(a, Algorithm::Blake3ServilSt | Algorithm::Blake3ServilMt)).collect(),
@@ -899,6 +909,7 @@ fn b3sum(path: &Path) -> Section {
         striped: names.iter().enumerate().map(|(i, n)| style(i, n).1).collect(),
         ours: names.iter().map(|n| fork(n)).collect(),
         shown: names.iter().map(|_| true).collect(),
+        keys: names.clone(),
         names: names.iter().map(|n| b3sum_display_name(n)).collect(),
         cells,
         about: about(&file.headers, &file.load),
@@ -1311,5 +1322,34 @@ mod tests {
         let (_, text, link) = row("/root/pinned-runs/run/probe");
         assert_eq!(link, "");
         assert!(text.contains("source /root/pinned-runs/run/probe"));
+    }
+
+    /// The map template carries stable URL-fragment synchronization hooks and
+    /// serialized sections include stable contender `keys` matching `names`.
+    #[test]
+    fn map_section_serializes_contender_keys_and_url_fragment_sync() {
+        let section = super::Section {
+            title: "t",
+            rows: vec![],
+            cols: vec![],
+            layers: vec![],
+            names: vec!["BLAKE3-Servil mt".to_owned(), "SHA-256 commonware".to_owned()],
+            keys: vec!["blake3-servil-mt".to_owned(), "sha256-commonware".to_owned()],
+            colors: vec!["#7c3aed".to_owned(), "#d97706".to_owned()],
+            striped: vec![true, false],
+            ours: vec![true, false],
+            shown: vec![true, false],
+            cells: vec![],
+            about: String::new(),
+            details: vec![],
+            run: String::new(),
+            before: (String::new(), String::new()),
+        };
+        let encoded = section.json();
+        assert!(encoded.contains("\"keys\":[\"blake3-servil-mt\",\"sha256-commonware\"]"));
+        let html = include_str!("map.html");
+        assert!(html.contains("function encodeHash()"));
+        assert!(html.contains("function applyHash()"));
+        assert!(html.contains("history.replaceState"));
     }
 }
