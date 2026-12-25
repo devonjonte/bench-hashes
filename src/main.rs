@@ -3765,27 +3765,51 @@ fn measure_all(
             })
             .collect()
     };
-    /* A point in blocks reads its prefix of an aligned copy (block_copy). */
+    /* A point in blocks reads its prefix of an aligned copy (block_copy),
+     * or a dedicated zero-padded copy when a single message or collection
+     * item ends mid-block (as `Blocks<'a>` requires at construction time). */
     let block_bytes =
         |buffer: &[u8]| largest(&|index| POINTS[index].use_case.in_blocks()).min(buffer.len());
     let (own_batches, own_at) = block_copy(&own[..block_bytes(&own)]);
     let (other_batches, other_at) = block_copy(&other[..block_bytes(&other)]);
-    let inputs: Vec<&[u8]> = prefixes(&own)
+    let own_ranges = prefixes(&own);
+    let other_ranges = prefixes(&other);
+    let own_padded: Vec<Option<(Vec<u8>, usize)>> = own_ranges
+        .iter()
+        .enumerate()
+        .map(|(index, range)| {
+            (point_needs_zero_padded_copy(POINTS[index]) && !range.is_empty())
+                .then(|| zero_padded_point_copy(POINTS[index], &own[range.clone()]))
+        })
+        .collect();
+    let other_padded: Vec<Option<(Vec<u8>, usize)>> = other_ranges
+        .iter()
+        .enumerate()
+        .map(|(index, range)| {
+            (point_needs_zero_padded_copy(POINTS[index]) && !range.is_empty())
+                .then(|| zero_padded_point_copy(POINTS[index], &other[range.clone()]))
+        })
+        .collect();
+    let inputs: Vec<&[u8]> = own_ranges
         .into_iter()
         .enumerate()
         .map(|(index, range)| {
-            if POINTS[index].use_case.in_blocks() && !range.is_empty() {
+            if let Some((ref buf, at)) = own_padded[index] {
+                &buf[at..at + range.len()]
+            } else if POINTS[index].use_case.in_blocks() && !range.is_empty() {
                 &own_batches[own_at..][range]
             } else {
                 &own[range]
             }
         })
         .collect();
-    let duo_inputs: Vec<&[u8]> = prefixes(&other)
+    let duo_inputs: Vec<&[u8]> = other_ranges
         .into_iter()
         .enumerate()
         .map(|(index, range)| {
-            if POINTS[index].use_case.in_blocks() && !range.is_empty() {
+            if let Some((ref buf, at)) = other_padded[index] {
+                &buf[at..at + range.len()]
+            } else if POINTS[index].use_case.in_blocks() && !range.is_empty() {
                 &other_batches[other_at..][range]
             } else {
                 &other[range]
@@ -4568,11 +4592,17 @@ fn take_sample(algorithm: Algorithm, input: &[u8], point: Point, iterations: usi
             // Select the API before the gap and clocks. A cold call should
             // pay for its API, rather than the benchmark's dispatch tree.
             let call = one_message_call(algorithm);
-            return take_prepared_sample(input, true, iterations, pause_ns, |input| {
-                // The door, for every contender alike (UseCase::in_blocks):
-                // convert once to aligned whole Blocks with no second check.
-                call(servil_blocks(input), point.bytes)
-            });
+            return take_prepared_sample(
+                &input[..point.bytes],
+                true,
+                iterations,
+                pause_ns,
+                |input| {
+                    // The door, for every contender alike (UseCase::in_blocks):
+                    // convert once to aligned whole Blocks with no second check.
+                    call(servil_blocks(input), point.bytes)
+                },
+            );
         }
         if matches!(
             point.use_case.call(),
@@ -4825,8 +4855,7 @@ fn one_message_call(algorithm: Algorithm) -> fn(&[blake3_servil::throughput::Blo
             use_digest(
                 blake3_servil::throughput::hash_multithreaded(
                     blake3_servil::Mode::Plain,
-                    blocks,
-                    len,
+                    servil_blocks_msg(blocks, len),
                 )
                 .as_bytes(),
             )
@@ -5232,19 +5261,17 @@ fn hash_messages(
             Algorithm::Blake3ServilSt | Algorithm::Blake3ServilMt
         )
     {
-        let blocks = blocks.unwrap_or_else(|| servil_blocks(input));
+        let blocks = servil_blocks_msg(blocks.unwrap_or_else(|| servil_blocks(input)), message_len);
         for _ in 0..iterations {
             let hash = if algorithm == Algorithm::Blake3ServilMt {
                 blake3_servil::throughput::hash_multithreaded(
                     blake3_servil::Mode::Plain,
                     black_box(blocks),
-                    message_len,
                 )
             } else {
                 blake3_servil::throughput::hash_blocks(
                     blake3_servil::Mode::Plain,
                     black_box(blocks),
-                    message_len,
                 )
             };
             consume(hash.as_bytes());
@@ -5583,10 +5610,10 @@ fn hash_collection(
         } else {
             blake3_servil::throughput::hash_each_multithreaded
         };
-        // Each item in its whole blocks (the collection's layout), sliced from
-        // one checked Block view of the collection.
+        // Each item in its whole zero-padded blocks (the collection's layout),
+        // sliced from one checked Block view of the collection.
         let all_blocks = servil_blocks(input);
-        let slices: Vec<(&[blake3_servil::throughput::Block], usize)> = items
+        let slices: Vec<blake3_servil::throughput::Blocks<'_>> = items
             .iter()
             .map(|&(offset, len)| {
                 assert_eq!(
@@ -5596,7 +5623,7 @@ fn hash_collection(
                 );
                 let start = offset / BLOCK_LEN;
                 let count = len.next_multiple_of(BLOCK_LEN) / BLOCK_LEN;
-                (&all_blocks[start..start + count], len)
+                servil_blocks_msg(&all_blocks[start..start + count], len)
             })
             .collect();
         let mut digests = vec![[0u8; 32]; slices.len()];
@@ -6243,11 +6270,10 @@ fn hash_continuous_keyed_messages(
             let key = black_box(&PER_MESSAGE_KEYS[i & 1]);
             let bytes = blake3_servil::throughput::Block::bytes_mut(&mut block_buf);
             bytes[..len].copy_from_slice(black_box(input));
-            bytes[len..].fill(0);
+            let blocks = blake3_servil::throughput::Blocks::from_mut(&mut block_buf, len);
             let hash = blake3_servil::throughput::hash_blocks(
                 blake3_servil::Mode::Keyed(key),
-                black_box(&block_buf),
-                len,
+                black_box(blocks),
             );
             consume(hash.as_bytes());
         }
@@ -6354,21 +6380,55 @@ fn hash_lent(
     iterations: usize,
     mut consume: impl FnMut(&[u8]),
 ) {
+    if matches!(
+        algorithm,
+        Algorithm::Blake3ServilSt | Algorithm::Blake3ServilMt
+    ) && point.use_case == UseCase::LentMessages
+    {
+        let len = point.bytes;
+        let msg = &input[..len];
+        let mut block_buf = take_block_buffer(len.div_ceil(BLOCK_LEN).max(1));
+        for _ in 0..iterations {
+            let bytes = blake3_servil::throughput::Block::bytes_mut(&mut block_buf);
+            bytes[..len].copy_from_slice(black_box(msg));
+            let blocks = blake3_servil::throughput::Blocks::from_mut(&mut block_buf, len);
+            let hash = if algorithm == Algorithm::Blake3ServilMt {
+                blake3_servil::throughput::hash_multithreaded(
+                    blake3_servil::Mode::Plain,
+                    black_box(blocks),
+                )
+            } else {
+                blake3_servil::throughput::hash_blocks(
+                    blake3_servil::Mode::Plain,
+                    black_box(blocks),
+                )
+            };
+            consume(hash.as_bytes());
+        }
+        keep_block_buffer(block_buf);
+        return;
+    }
     // Messages and batches lent alike are in blocks (UseCase::in_blocks),
     // and hash_in_memory reads nothing else of the use case.
-    let mut buffers = take_buffers(1, input.len() + BLOCK_SPARE);
+    let msg = if point.use_case == UseCase::LentMessages {
+        &input[..point.bytes]
+    } else {
+        input
+    };
+    let buf_len = msg.len() + BLOCK_SPARE;
+    let mut buffers = take_buffers(1, buf_len);
     for _ in 0..iterations {
         let buffer = &mut buffers[0];
-        let at = block_message(buffer, black_box(input));
+        let at = block_message(buffer, black_box(msg));
         hash_in_memory(
             algorithm,
-            &buffer[at..][..input.len().next_multiple_of(BLOCK_LEN)],
+            &buffer[at..][..msg.len().next_multiple_of(BLOCK_LEN)],
             point,
             1,
             &mut consume,
         );
     }
-    keep_buffers(1, input.len() + BLOCK_SPARE, buffers);
+    keep_buffers(1, buf_len, buffers);
 }
 
 /*
@@ -6873,6 +6933,30 @@ fn assert_blocks_aligned(input: &[u8]) {
     );
 }
 
+/// Whether an `in_blocks` point holds any message ending mid-block, so it
+/// needs its own aligned copy with trailing bytes zeroed for `Blocks<'a>`.
+fn point_needs_zero_padded_copy(point: Point) -> bool {
+    point.use_case.in_blocks()
+        && (point.use_case == UseCase::Collection
+            || (!point.use_case.batch() && point.bytes % BLOCK_LEN != 0))
+}
+
+/// Aligned whole-block copy of `source` with every trailing padding byte past
+/// each message's length zeroed (generated once outside timed intervals).
+fn zero_padded_point_copy(point: Point, source: &[u8]) -> (Vec<u8>, usize) {
+    let (mut copy, at) = block_copy(source);
+    let slice = &mut copy[at..at + source.len()];
+    if point.use_case == UseCase::Collection {
+        for &(offset, len) in items_of(point, slice) {
+            let end = offset + len.next_multiple_of(BLOCK_LEN);
+            slice[offset + len..end].fill(0);
+        }
+    } else if point.bytes % BLOCK_LEN != 0 {
+        slice[point.bytes..].fill(0);
+    }
+    (copy, at)
+}
+
 /// An input in blocks (a batch, or a message with its whole blocks) as
 /// servil's throughput calls take it, using `Block::from_bytes` so alignment
 /// and whole-block length remain enforced in release builds with no unsafe cast.
@@ -6880,6 +6964,16 @@ fn servil_blocks(blocks: &[u8]) -> &[blake3_servil::throughput::Block] {
     blake3_servil::throughput::Block::from_bytes(blocks).expect(
         "an input in blocks starts at a 64-byte boundary and consists of whole 64-byte blocks",
     )
+}
+
+/// One message of `len` bytes borrowed from already-zero-padded aligned blocks.
+#[inline(always)]
+fn servil_blocks_msg(
+    blocks: &[blake3_servil::throughput::Block],
+    len: usize,
+) -> blake3_servil::throughput::Blocks<'_> {
+    blake3_servil::throughput::Blocks::from_zero_padded(blocks, len)
+        .expect("an input in blocks has zero-padded trailing bytes past its length")
 }
 
 fn keep_buffers(count: usize, len: usize, buffers: Vec<Vec<u8>>) {

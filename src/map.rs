@@ -1333,8 +1333,14 @@ mod tests {
             rows: vec![],
             cols: vec![],
             layers: vec![],
-            names: vec!["BLAKE3-Servil mt".to_owned(), "SHA-256 commonware".to_owned()],
-            keys: vec!["blake3-servil-mt".to_owned(), "sha256-commonware".to_owned()],
+            names: vec![
+                "BLAKE3-Servil mt".to_owned(),
+                "SHA-256 commonware".to_owned(),
+            ],
+            keys: vec![
+                "blake3-servil-mt".to_owned(),
+                "sha256-commonware".to_owned(),
+            ],
             colors: vec!["#7c3aed".to_owned(), "#d97706".to_owned()],
             striped: vec![true, false],
             ours: vec![true, false],

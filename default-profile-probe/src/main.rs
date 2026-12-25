@@ -10,7 +10,7 @@
 
 use blake3_servil::Mode;
 use blake3_servil::convenience;
-use blake3_servil::throughput::{self, Block, TreeHasher};
+use blake3_servil::throughput::{self, Block, Blocks, TreeHasher};
 use std::hint::black_box;
 
 const WARM_ITERS: usize = 5_000;
@@ -27,8 +27,9 @@ fn make_block(len: usize) -> Block {
 fn verify_digests(len: usize) {
     let block = make_block(len);
     let slice = &block.0[..len];
+    let blocks = Blocks::from_zero_padded(std::slice::from_ref(&block), len).unwrap();
     let want = convenience::hash(slice);
-    let got_tp = throughput::hash_blocks(Mode::Plain, std::slice::from_ref(&block), len);
+    let got_tp = throughput::hash_blocks(Mode::Plain, blocks);
     let got_tree = TreeHasher::new(Mode::Plain).hash(slice);
     assert_eq!(
         got_tp, want,
@@ -79,11 +80,10 @@ fn main() {
         verify_digests(len);
         let block = make_block(len);
         let slice = &block.0[..len];
+        let blocks = Blocks::from_zero_padded(std::slice::from_ref(&block), len).unwrap();
         let (c_ns, c_cyc) = measure_one(|| *convenience::hash(black_box(slice)).as_bytes());
-        let (t_ns, t_cyc) = measure_one(|| {
-            *throughput::hash_blocks(Mode::Plain, black_box(std::slice::from_ref(&block)), len)
-                .as_bytes()
-        });
+        let (t_ns, t_cyc) =
+            measure_one(|| *throughput::hash_blocks(Mode::Plain, black_box(blocks)).as_bytes());
         let (h_ns, h_cyc) = measure_one(|| {
             *TreeHasher::new(Mode::Plain)
                 .hash(black_box(slice))

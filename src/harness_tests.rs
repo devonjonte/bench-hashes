@@ -332,9 +332,9 @@ fn a_merkle_tree_has_the_root_of_its_layers_hashed_node_by_node() {
                 | Algorithm::Sha256Vg
                 | Algorithm::Sha256Commonware => &sha256_root,
                 Algorithm::Sha1Dc => &sha1_root,
-                Algorithm::Sha3_256
-                | Algorithm::Sha3_256Vg
-                | Algorithm::Sha3_256Commonware => &sha3_root,
+                Algorithm::Sha3_256 | Algorithm::Sha3_256Vg | Algorithm::Sha3_256Commonware => {
+                    &sha3_root
+                }
                 Algorithm::Blake3Rayon | Algorithm::Blake3CommonwareMt => {
                     unreachable!("{} takes no part in a Merkle tree", algorithm.key())
                 }
@@ -417,7 +417,7 @@ fn every_message_in_blocks_hashes_its_own_bytes() {
         .collect();
     points.extend_from_slice(&POINTS[UseCase::Collection.points()]);
     for point in points {
-        let (copy, at) = block_copy(&make_input(input_len(point)));
+        let (copy, at) = zero_padded_point_copy(point, &make_input(input_len(point)));
         let input = &copy[at..][..input_len(point)];
         let want: Vec<[u8; 32]> = match point.use_case {
             UseCase::Collection => items_of(point, input)
