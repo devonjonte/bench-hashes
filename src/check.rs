@@ -825,13 +825,40 @@ fn run_regress(exe: &Path, bench: &Path, arguments: &[String]) -> (i32, String) 
     (code, text)
 }
 
+/// Strip Windows extended-length verbatim prefixes (`\\?\UNC\...` -> `\\...`,
+/// `\\?\...` -> `...`) from a path string so Git for Windows, Cargo, and
+/// linker flags receive ordinary Win32 paths.
+#[cfg(any(windows, test))]
+fn strip_windows_verbatim(path: &str) -> String {
+    if let Some(rest) = path.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = path.strip_prefix(r"\\?\") {
+        rest.to_owned()
+    } else {
+        path.to_owned()
+    }
+}
+
+/// Canonicalize `dir`, stripping Windows `\\?\` verbatim prefixes so Git for
+/// Windows (`git worktree add`), Cargo, and linker arguments handle it cleanly.
+fn canonicalize_path(dir: &Path) -> std::io::Result<PathBuf> {
+    let p = std::fs::canonicalize(dir)?;
+    #[cfg(windows)]
+    {
+        if let Some(s) = p.to_str() {
+            return Ok(PathBuf::from(strip_windows_verbatim(s)));
+        }
+    }
+    Ok(p)
+}
+
 /// BLAKE3-Servil's checkout that --fork names, wherever it sits: a git
 /// repository whose crate named `blake3-servil` is at its root or, where
 /// the library is two crates, in `threads/` (`servil_crate`'s rule, which
 /// stops on any other directory).
 fn fork_checkout(dir: &Path) -> PathBuf {
-    let fork = std::fs::canonicalize(dir)
-        .unwrap_or_else(|e| panic!("check: --fork {}: {e}", dir.display()));
+    let fork =
+        canonicalize_path(dir).unwrap_or_else(|e| panic!("check: --fork {}: {e}", dir.display()));
     assert!(
         fork.join("Cargo.toml").is_file(),
         "check: {} holds no Cargo.toml; --fork names BLAKE3-Servil's checkout",
@@ -962,12 +989,17 @@ fn side(fork: &Path, bench: &Path, cache: &Path, name: &str, commit: &str) -> Pa
     build_against(&checkout, bench, &cache.join(name).join("target"), name)
 }
 
+/// Executable filename with the platform suffix (`.exe` on Windows, none on Unix).
+fn bin_name(stem: &str) -> String {
+    format!("{stem}{}", std::env::consts::EXE_SUFFIX)
+}
+
 /// Both sides built in turn from one worktree, `target/check/same/src`, into
 /// one target directory, and compared (crate::samecode, with declared
 /// provenance masked). Source locations remain data: recognizing their shape
 /// can also hide ordinary limits (bench-hashes #219). One path keeps build-path
 /// differences out of the comparison (bench-hashes #125). None
-/// where the executable is neither ELF64 nor Mach-O 64-bit.
+/// where the executable is neither ELF64, Mach-O 64-bit, nor PE32+.
 fn same_path_verdict(
     fork: &Path,
     bench: &Path,
@@ -978,8 +1010,17 @@ fn same_path_verdict(
     let mut exes = Vec::new();
     for (name, commit) in [("old", old), ("new", new)] {
         let exe = side(fork, bench, cache, "same", commit);
-        let kept = cache.join("same").join(format!("bench-hashes-{name}"));
+        let kept = cache
+            .join("same")
+            .join(bin_name(&format!("bench-hashes-{name}")));
         std::fs::copy(&exe, &kept).unwrap_or_else(|e| panic!("{}: {e}", kept.display()));
+        let map = exe.with_extension("map");
+        let kept_map = kept.with_extension("map");
+        let _ = std::fs::remove_file(&kept_map);
+        if map.is_file() {
+            std::fs::copy(&map, &kept_map)
+                .unwrap_or_else(|e| panic!("{}: {e}", kept_map.display()));
+        }
         exes.push(kept);
     }
     let masks = [old, new, &old[..12], &new[..12]];
@@ -1019,7 +1060,8 @@ fn is_bench_checkout(dir: &Path) -> Result<(), String> {
 pub fn build_against_command(arguments: &[String]) -> i32 {
     let usage = "usage: bench-hashes build-against DIR    (DIR: a checkout of BLAKE3-Servil)";
     let [dir] = arguments else { panic!("{usage}") };
-    let checkout = std::fs::canonicalize(dir).unwrap_or_else(|e| panic!("{dir}: {e}\n{usage}"));
+    let checkout =
+        canonicalize_path(Path::new(dir)).unwrap_or_else(|e| panic!("{dir}: {e}\n{usage}"));
     assert!(
         checkout.join("Cargo.toml").exists() && checkout.join("c").is_dir(),
         "{dir} is no checkout of BLAKE3-Servil\n{usage}"
@@ -1062,11 +1104,11 @@ fn named_for_provenance(exe: &Path) -> PathBuf {
     let name = line.trim_end().replace("; ", "_").replace(' ', "-");
     let dir = exe.parent().expect("a directory").join(&name);
     std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
-    let named = dir.join("bench-hashes");
+    let named = dir.join(bin_name("bench-hashes"));
     std::fs::copy(exe, &named).unwrap_or_else(|e| panic!("{}: {e}", named.display()));
-    let probe = exe.with_file_name("default-profile-probe");
+    let probe = exe.with_file_name(bin_name("default-profile-probe"));
     if probe.is_file() {
-        let named_probe = dir.join("default-profile-probe");
+        let named_probe = dir.join(bin_name("default-profile-probe"));
         std::fs::copy(&probe, &named_probe)
             .unwrap_or_else(|e| panic!("{}: {e}", named_probe.display()));
     }
@@ -1132,15 +1174,29 @@ pub fn build_against(checkout: &Path, bench: &Path, target: &Path, name: &str) -
         "check: {name}: cargo update: {}",
         String::from_utf8_lossy(&out.stderr)
     );
-    let out = Command::new("cargo")
-        .args([
-            "--config",
-            &patch_fork,
-            "build",
+    let exe = target.join("release").join(bin_name("bench-hashes"));
+    let mut build_cmd = Command::new("cargo");
+    build_cmd.args(["--config", &patch_fork]);
+    #[cfg(windows)]
+    {
+        let map = exe.with_extension("map");
+        build_cmd.args([
+            "rustc",
             "--release",
             "--locked",
             "--quiet",
-        ])
+            "--bin",
+            "bench-hashes",
+            "--",
+            "-Clink-arg=/BREPRO",
+            &format!("-Clink-arg=/MAP:{}", map.display()),
+        ]);
+    }
+    #[cfg(not(windows))]
+    build_cmd.args(["build", "--release", "--locked", "--quiet"]);
+    #[cfg(windows)]
+    maybe_set_windows_prebuilt_nasm(&mut build_cmd);
+    let out = build_cmd
         .current_dir(&copy)
         .env("CARGO_TARGET_DIR", &target)
         .env("BENCH_HASHES_CHECKOUT", bench)
@@ -1165,7 +1221,6 @@ pub fn build_against(checkout: &Path, bench: &Path, target: &Path, name: &str) -
         "check: {name}: the bench built blake3-servil from its pinned source, not the checkout {}:\n{entry}",
         checkout.display()
     );
-    let exe = target.join("release").join("bench-hashes");
     require_sme2_kernel(&exe);
     // Also build the lightweight default-profile (`lto = false`) cross-crate
     // probe beside `bench-hashes` when present in this bench checkout.
@@ -1194,15 +1249,99 @@ pub fn build_against(checkout: &Path, bench: &Path, target: &Path, name: &str) -
             &commit[..12],
             String::from_utf8_lossy(&out.stderr)
         );
-        let probe_src = target.join("release-nolto").join("default-profile-probe");
-        let probe_dst = exe.with_file_name("default-profile-probe");
+        let probe_src = target
+            .join("release-nolto")
+            .join(bin_name("default-profile-probe"));
+        let probe_dst = exe.with_file_name(bin_name("default-profile-probe"));
         std::fs::copy(&probe_src, &probe_dst)
             .unwrap_or_else(|e| panic!("{}: {e}", probe_dst.display()));
     }
     exe
 }
 
+/// Convert an MSVC / `lld-link` `/MAP:` file into canonical `nm`-style lines
+/// (`<hex_addr> T|t <symbol>`) for every defined symbol in a `CODE` section
+/// (`Publics by Value` as `T`, `Static symbols` as `t`), ignoring `DATA`
+/// sections and header/footer lines.
+pub(crate) fn parse_msvc_map(map: &str) -> String {
+    let mut code_sections: BTreeSet<&str> = BTreeSet::new();
+    let mut in_symbols = false;
+    let mut is_static = false;
+    let mut out = String::new();
+    for line in map.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.starts_with("Address") && trimmed.contains("Publics by Value") {
+            in_symbols = true;
+            is_static = false;
+            continue;
+        }
+        if trimmed == "Static symbols" {
+            in_symbols = true;
+            is_static = true;
+            continue;
+        }
+        if trimmed.starts_with("entry point at") {
+            continue;
+        }
+        let fields: Vec<&str> = trimmed.split_whitespace().collect();
+        if !in_symbols {
+            // Section table row: `0001:00000000 00000057H .text CODE`
+            if fields.len() >= 4 && fields[3] == "CODE" {
+                if let Some((sec, _)) = fields[0].split_once(':') {
+                    if sec.len() == 4 && sec.bytes().all(|b| b.is_ascii_hexdigit()) {
+                        code_sections.insert(sec);
+                    }
+                }
+            }
+            continue;
+        }
+        // Symbol row: `0001:00000010 entry 0000000140001010 a.obj`
+        if fields.len() >= 3
+            && !fields[2].is_empty()
+            && fields[2].bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            if let Some((sec, _)) = fields[0].split_once(':') {
+                if code_sections.contains(sec) {
+                    let kind = if is_static { 't' } else { 'T' };
+                    out.push_str(fields[2]);
+                    out.push(' ');
+                    out.push(kind);
+                    out.push(' ');
+                    out.push_str(fields[1]);
+                    out.push('\n');
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Defined-symbol table text in canonical `nm` line format: `nm` on Unix, or
+/// the sibling `/MAP:` file parsed via [`parse_msvc_map`] on Windows.
+fn symbol_table_output(exe: &Path) -> String {
+    #[cfg(windows)]
+    {
+        let map_path = exe.with_extension("map");
+        let raw = std::fs::read_to_string(&map_path).unwrap_or_else(|e| {
+            panic!(
+                "check: reading linker map {} for {}: {e}",
+                map_path.display(),
+                exe.display()
+            )
+        });
+        parse_msvc_map(&raw)
+    }
+    #[cfg(not(windows))]
+    {
+        nm_output(exe)
+    }
+}
+
 /// Run `nm` on `exe` and require success, returning its symbol table text.
+#[cfg(not(windows))]
 fn nm_output(exe: &Path) -> String {
     let out = Command::new("nm")
         .arg(exe)
@@ -1241,7 +1380,7 @@ fn require_sme2_kernel(exe: &Path) {
     if !has_sme2 {
         return;
     }
-    let nm = nm_output(exe);
+    let nm = symbol_table_output(exe);
     // The kernel's name without its crate or Mach-O prefix:
     // `blake3_servil_` since BLAKE3 #164, `blake3_` before, leading `_` on macOS.
     assert!(
@@ -1388,11 +1527,11 @@ fn layouts(
     exe: &Path,
     seeds: std::ops::Range<usize>,
 ) -> Vec<String> {
-    let text = nm_output(exe);
+    let text = symbol_table_output(exe);
     let mut symbols = functions_named(&text);
     assert!(
         !symbols.is_empty(),
-        "check: nm listed no defined functions in {}",
+        "check: no defined functions found in {}",
         exe.display()
     );
     let side_dir = cache.join(name);
@@ -1400,39 +1539,61 @@ fn layouts(
     let checkout = side_dir.join("src");
     let patch_fork = fork_patch(&copy, &checkout);
     let link = side_dir.join("link");
-    let mut first_layout: Option<(PathBuf, PathBuf, String)> = None;
+    let mut first_layout: Option<(PathBuf, PathBuf)> = None;
+    let mut prior_layouts: Vec<(PathBuf, String)> = Vec::new();
     let mut exes = Vec::new();
     for seed in seeds {
         shuffle(&mut symbols, seed as u64);
         let order = side_dir.join(format!("order-{seed}.txt"));
         std::fs::write(&order, symbols.join("\n") + "\n").unwrap();
-        let kept = side_dir.join(format!("bench-hashes-{seed}"));
-        if let Some((first_order, first_kept, first_nm)) = &first_layout {
-            relink(&link, &copy, first_order, &order, &kept);
-            let other_nm = nm_output(&kept);
-            assert_distinct_realized_orders(first_nm, &other_nm, first_kept, &kept);
+        let kept = side_dir.join(bin_name(&format!("bench-hashes-{seed}")));
+        let map = kept.with_extension("map");
+        if let Some((first_order, first_kept)) = &first_layout {
+            let first_map = first_kept.with_extension("map");
+            relink(&link, &copy, first_order, &order, &first_map, &map, &kept);
+            let other_nm = symbol_table_output(&kept);
+            for (prev_kept, prev_nm) in &prior_layouts {
+                assert_distinct_realized_orders(prev_nm, &other_nm, prev_kept, &kept);
+            }
+            prior_layouts.push((kept.clone(), other_nm));
             exes.push(kept.display().to_string());
             continue;
         }
-        let mut flags: Vec<String> = if cfg!(target_os = "macos") {
-            vec![
-                format!("-Clink-arg=-Wl,-order_file,{}", order.display()),
-                "-Cstrip=none".into(),
-            ]
-        } else {
-            let lld = lld_dir(cache);
-            vec![
-                "-Clink-arg=-fuse-ld=lld".into(),
-                format!("-Clink-arg=-B{}", lld.display()),
-                format!("-Clink-arg=-Wl,--symbol-ordering-file={}", order.display()),
-                "-Clink-arg=-Wl,--no-warn-symbol-ordering".into(),
-            ]
+        let mut flags: Vec<String> = {
+            #[cfg(target_os = "macos")]
+            {
+                vec![
+                    format!("-Clink-arg=-Wl,-order_file,{}", order.display()),
+                    "-Cstrip=none".into(),
+                ]
+            }
+            #[cfg(windows)]
+            {
+                vec![
+                    format!("-Clink-arg=/ORDER:@{}", order.display()),
+                    format!("-Clink-arg=/MAP:{}", map.display()),
+                    "-Clink-arg=/BREPRO".into(),
+                    "-Clink-arg=/DEBUG:NONE".into(),
+                    "-Clink-arg=/OPT:REF,NOICF".into(),
+                ]
+            }
+            #[cfg(not(any(target_os = "macos", windows)))]
+            {
+                let lld = lld_dir(cache);
+                vec![
+                    "-Clink-arg=-fuse-ld=lld".into(),
+                    format!("-Clink-arg=-B{}", lld.display()),
+                    format!("-Clink-arg=-Wl,--symbol-ordering-file={}", order.display()),
+                    "-Clink-arg=-Wl,--no-warn-symbol-ordering".into(),
+                ]
+            }
         };
         flags.push(format!("-Clinker={}", keeping_cc(&link).display()));
         flags.push("-Csave-temps".into());
         let deps = side_dir.join("target").join("release").join("deps");
         forget_last_link(&deps);
-        let out = Command::new("cargo")
+        let mut layout_cmd = Command::new("cargo");
+        layout_cmd
             .args([
                 "--config",
                 &patch_fork,
@@ -1448,21 +1609,26 @@ fn layouts(
             .current_dir(&copy)
             .env("CARGO_TARGET_DIR", side_dir.join("target"))
             .env("BENCH_HASHES_CHECKOUT", bench)
-            .env("BENCH_HASHES_FORK", &checkout)
-            .output()
-            .expect("cargo runs");
+            .env("BENCH_HASHES_FORK", &checkout);
+        #[cfg(windows)]
+        maybe_set_windows_prebuilt_nasm(&mut layout_cmd);
+        let out = layout_cmd.output().expect("cargo runs");
         assert!(
             out.status.success(),
             "check: linking {name} with seed {seed}:\n{}",
             String::from_utf8_lossy(&out.stderr)
         );
         std::fs::copy(
-            side_dir.join("target").join("release").join("bench-hashes"),
+            side_dir
+                .join("target")
+                .join("release")
+                .join(bin_name("bench-hashes")),
             &kept,
         )
         .unwrap();
-        let again = side_dir.join("bench-hashes-again");
-        relink(&link, &copy, &order, &order, &again);
+        let again = side_dir.join(bin_name("bench-hashes-again"));
+        let again_map = again.with_extension("map");
+        relink(&link, &copy, &order, &order, &map, &again_map, &again);
         let (cargos, ours) = (
             std::fs::read(&kept).unwrap(),
             std::fs::read(&again).unwrap(),
@@ -1479,13 +1645,15 @@ fn layouts(
             link.display()
         );
         std::fs::remove_file(&again).unwrap();
-        let first_nm = nm_output(&kept);
+        let _ = std::fs::remove_file(&again_map);
+        let first_nm = symbol_table_output(&kept);
         assert!(
             !defined_function_order(&first_nm).is_empty(),
-            "check: nm listed no defined functions in {}",
+            "check: no defined functions found in {}",
             kept.display()
         );
-        first_layout = Some((order, kept.clone(), first_nm));
+        first_layout = Some((order, kept.clone()));
+        prior_layouts.push((kept.clone(), first_nm));
         exes.push(kept.display().to_string());
     }
     exes
@@ -1509,9 +1677,308 @@ fn keeping_cc(dir: &Path) -> PathBuf {
     cc
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn keeping_cc_with(dir: &Path, self_exe: &Path) -> PathBuf {
+    std::fs::create_dir_all(dir).unwrap();
+    let wrapper = dir.join("keeping-linker.exe");
+    std::fs::copy(self_exe, &wrapper).unwrap_or_else(|e| {
+        panic!(
+            "check: copying {} to {}: {e}",
+            self_exe.display(),
+            wrapper.display()
+        )
+    });
+    let lld = windows_rust_lld();
+    std::fs::write(dir.join("real-linker.txt"), lld.display().to_string()).unwrap();
+    wrapper
+}
+
+#[cfg(windows)]
+fn keeping_cc(dir: &Path) -> PathBuf {
+    let me = std::env::current_exe().expect("current bench-hashes executable");
+    keeping_cc_with(dir, &me)
+}
+
+#[cfg(not(any(unix, windows)))]
 fn keeping_cc(_dir: &Path) -> PathBuf {
-    panic!("check relinks each side with a function order, on Linux and macOS only")
+    panic!("check relinks each side with a function order, on Linux, macOS, and Windows only")
+}
+
+/// Locate rustc's bundled `rust-lld.exe` inside the active toolchain sysroot.
+#[cfg(windows)]
+fn windows_rust_lld() -> PathBuf {
+    let sysroot_out = Command::new("rustc")
+        .args(["--print", "sysroot"])
+        .output()
+        .expect("rustc --print sysroot");
+    assert!(
+        sysroot_out.status.success(),
+        "check: rustc --print sysroot failed: {}",
+        String::from_utf8_lossy(&sysroot_out.stderr)
+    );
+    let sysroot = PathBuf::from(String::from_utf8_lossy(&sysroot_out.stdout).trim());
+    let vv_out = Command::new("rustc")
+        .arg("-vV")
+        .output()
+        .expect("rustc -vV");
+    assert!(vv_out.status.success(), "check: rustc -vV failed");
+    let host = String::from_utf8_lossy(&vv_out.stdout)
+        .lines()
+        .find_map(|l| l.strip_prefix("host: "))
+        .map(str::trim)
+        .expect("rustc -vV names host")
+        .to_owned();
+    let lld = sysroot
+        .join("lib")
+        .join("rustlib")
+        .join(&host)
+        .join("bin")
+        .join("rust-lld.exe");
+    assert!(
+        lld.is_file(),
+        "check: Windows relinking needs rust-lld.exe at {}",
+        lld.display()
+    );
+    lld
+}
+
+/// Decode a Windows linker `@response-file` (UTF-16LE with BOM, as `rustc`
+/// writes on MSVC targets, or UTF-8).
+#[cfg(any(windows, test))]
+fn decode_rsp_bytes(bytes: &[u8]) -> String {
+    if bytes.starts_with(&[0xFF, 0xFE]) && (bytes.len() - 2) % 2 == 0 {
+        let words: Vec<u16> = bytes[2..]
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        String::from_utf16(&words).expect("valid UTF-16LE response file")
+    } else {
+        let slice = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+        String::from_utf8(slice.to_vec()).expect("valid UTF-8 response file")
+    }
+}
+
+/// Split one Windows linker response-file line into arguments, keeping quoted
+/// substrings (such as `/OUT:"C:\Build Output\bench.exe"` or
+/// `"/OUT:C:\Build Output\bench.exe"`) intact as single tokens.
+#[cfg(any(windows, test))]
+fn split_windows_rsp_tokens(line: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut cur = String::new();
+    let mut in_quotes = false;
+    for ch in line.chars() {
+        if ch == '"' {
+            in_quotes = !in_quotes;
+        } else if ch.is_whitespace() && !in_quotes {
+            if !cur.is_empty() {
+                tokens.push(std::mem::take(&mut cur));
+            }
+        } else {
+            cur.push(ch);
+        }
+    }
+    if !cur.is_empty() {
+        tokens.push(cur);
+    }
+    tokens
+}
+
+/// Extract the `/OUT:<path>` target from direct Windows linker args or kept
+/// response-file text (case-insensitive, UTF-8 safe, preserving spaces inside
+/// quoted paths).
+#[cfg(any(windows, test))]
+fn extract_windows_out_path(args: &[String], rsp_texts: &[String]) -> Option<String> {
+    let parse_token = |tok: &str| -> Option<String> {
+        let stripped = tok.trim().trim_matches('"');
+        let prefix = stripped.get(..5)?;
+        if prefix.eq_ignore_ascii_case("/out:") || prefix.eq_ignore_ascii_case("-out:") {
+            return Some(stripped[5..].trim_matches('"').to_owned());
+        }
+        None
+    };
+    for arg in args {
+        if let Some(p) = parse_token(arg) {
+            return Some(p);
+        }
+    }
+    for text in rsp_texts {
+        for line in text.lines() {
+            for tok in split_windows_rsp_tokens(line) {
+                if let Some(p) = parse_token(&tok) {
+                    return Some(p);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Parse a dotted version directory name (such as `10.0.26100.0` or `14.44.35207`)
+/// into numeric components so newer versions sort cleanly past shorter strings.
+#[cfg(any(windows, test))]
+fn version_key(path: &Path) -> Vec<u64> {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .map(|s| {
+            s.split('.')
+                .map(|p| p.parse::<u64>().unwrap_or(0))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// On Windows hosts without `nasm.exe` on `PATH` (such as `zeus`), default
+/// `AWS_LC_SYS_PREBUILT_NASM=1` when unset so `aws-lc-sys` builds cleanly.
+#[cfg(windows)]
+fn maybe_set_windows_prebuilt_nasm(cmd: &mut Command) {
+    if std::env::var_os("AWS_LC_SYS_PREBUILT_NASM").is_some() {
+        return;
+    }
+    let has_nasm = std::env::var_os("PATH")
+        .is_some_and(|paths| std::env::split_paths(&paths).any(|d| d.join("nasm.exe").is_file()));
+    if !has_nasm {
+        cmd.env("AWS_LC_SYS_PREBUILT_NASM", "1");
+    }
+}
+
+/// Discover MSVC + Windows Kits `x64` library directories when `LIB` is unset
+/// (e.g. plain PowerShell or Git Bash shells outside a VS Developer Prompt).
+#[cfg(windows)]
+fn discover_msvc_lib_env() -> Option<String> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    let pf86 = std::env::var_os("ProgramFiles(x86)")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\Program Files (x86)"));
+    let vswhere = pf86
+        .join("Microsoft Visual Studio")
+        .join("Installer")
+        .join("vswhere.exe");
+    if vswhere.is_file() {
+        if let Ok(out) = Command::new(&vswhere)
+            .args([
+                "-utf8",
+                "-latest",
+                "-products",
+                "*",
+                "-requires",
+                "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+                "-property",
+                "installationPath",
+            ])
+            .output()
+        {
+            if out.status.success() {
+                let root = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+                let msvc_dir = root.join("VC").join("Tools").join("MSVC");
+                if let Ok(entries) = std::fs::read_dir(&msvc_dir) {
+                    let mut vers: Vec<PathBuf> = entries
+                        .flatten()
+                        .map(|e| e.path())
+                        .filter(|p| p.join("lib").join("x64").is_dir())
+                        .collect();
+                    vers.sort_by_key(|p| version_key(p));
+                    if let Some(latest) = vers.pop() {
+                        dirs.push(latest.join("lib").join("x64"));
+                    }
+                }
+            }
+        }
+    }
+    let kits = pf86.join("Windows Kits").join("10").join("Lib");
+    if let Ok(entries) = std::fs::read_dir(&kits) {
+        let mut vers: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.join("um").join("x64").is_dir() && p.join("ucrt").join("x64").is_dir())
+            .collect();
+        vers.sort_by_key(|p| version_key(p));
+        if let Some(latest) = vers.pop() {
+            dirs.push(latest.join("ucrt").join("x64"));
+            dirs.push(latest.join("um").join("x64"));
+        }
+    }
+    if dirs.is_empty() {
+        return None;
+    }
+    Some(
+        dirs.into_iter()
+            .map(|d| d.display().to_string())
+            .collect::<Vec<_>>()
+            .join(";"),
+    )
+}
+
+/// Whether this process was launched as our copied `keeping-linker.exe` wrapper.
+#[cfg(windows)]
+pub fn is_keeping_linker() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| {
+            p.file_stem()
+                .map(|s| s.eq_ignore_ascii_case("keeping-linker"))
+        })
+        .unwrap_or(false)
+}
+
+/// Windows `-Clinker=` wrapper: saves the link's arguments (copying any
+/// ephemeral `@response-file` into UTF-8 `rsp-<i>.txt`) and environment beside
+/// itself, then invokes `rust-lld.exe -flavor link`.
+#[cfg(windows)]
+pub fn run_keeping_linker() -> i32 {
+    let me = std::env::current_exe().expect("keeping-linker current_exe");
+    let dir = me.parent().expect("keeping-linker dir");
+    let real_linker = PathBuf::from(
+        std::fs::read_to_string(dir.join("real-linker.txt"))
+            .expect("real-linker.txt")
+            .trim(),
+    );
+    let mut kept_args: Vec<String> = Vec::new();
+    let mut forward_args: Vec<String> = Vec::new();
+    let mut rsp_idx = 0usize;
+    for arg_os in std::env::args_os().skip(1) {
+        let arg = arg_os.to_string_lossy().into_owned();
+        if let Some(rsp_path) = arg.strip_prefix('@') {
+            let raw = std::fs::read(rsp_path)
+                .unwrap_or_else(|e| panic!("keeping-linker: reading {rsp_path}: {e}"));
+            let text = decode_rsp_bytes(&raw);
+            let kept_rsp = dir.join(format!("rsp-{rsp_idx}.txt"));
+            rsp_idx += 1;
+            std::fs::write(&kept_rsp, &text).unwrap();
+            let at_kept = format!("@{}", kept_rsp.display());
+            kept_args.push(at_kept.clone());
+            forward_args.push(at_kept);
+        } else {
+            kept_args.push(arg.clone());
+            forward_args.push(arg);
+        }
+    }
+    std::fs::write(dir.join("args.nul"), kept_args.join("\0")).unwrap();
+
+    let mut env_pairs: Vec<(String, String)> = std::env::vars().collect();
+    let has_lib = env_pairs
+        .iter()
+        .any(|(k, v)| k.eq_ignore_ascii_case("LIB") && !v.trim().is_empty());
+    if !has_lib {
+        if let Some(lib) = discover_msvc_lib_env() {
+            env_pairs.retain(|(k, _)| !k.eq_ignore_ascii_case("LIB"));
+            env_pairs.push(("LIB".into(), lib));
+        }
+    }
+    let env_blob: String = env_pairs
+        .iter()
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect::<Vec<_>>()
+        .join("\0");
+    std::fs::write(dir.join("env.nul"), env_blob).unwrap();
+
+    let status = Command::new(&real_linker)
+        .args(["-flavor", "link"])
+        .args(&forward_args)
+        .env_clear()
+        .envs(env_pairs)
+        .status()
+        .unwrap_or_else(|e| panic!("keeping-linker: running {}: {e}", real_linker.display()));
+    status.code().unwrap_or(1)
 }
 
 /// What the last kept link left in `deps`, removed: the directories of
@@ -1525,7 +1992,13 @@ fn forget_last_link(deps: &Path) {
         let name = name.to_string_lossy();
         if name.len() == 11 && name.starts_with("rustc") && entry.path().is_dir() {
             std::fs::remove_dir_all(entry.path()).unwrap();
-        } else if name.starts_with("bench_hashes-") && !name.contains('.') {
+        } else if name.starts_with("bench_hashes-")
+            && (!name.contains('.')
+                || (cfg!(windows)
+                    && (name.ends_with(".exe")
+                        || name.ends_with(".pdb")
+                        || name.ends_with(".map"))))
+        {
             std::fs::remove_file(entry.path()).unwrap();
         }
     }
@@ -1533,6 +2006,7 @@ fn forget_last_link(deps: &Path) {
 
 /// The arguments of a kept link (`args`, one a line) with `order` in the
 /// place of `first_order`.
+#[cfg(any(not(windows), test))]
 fn relink_args(args: &str, first_order: &str, order: &str) -> Vec<String> {
     args.lines()
         .map(|arg| arg.replace(first_order, order))
@@ -1542,6 +2016,7 @@ fn relink_args(args: &str, first_order: &str, order: &str) -> Vec<String> {
 /// The variables of `env`'s output: a line `NAME=value` starts one, and
 /// a line without a name before its `=` continues the value above (a
 /// value holding a line break).
+#[cfg(any(not(windows), test))]
 fn kept_environment(env: &str) -> Vec<(String, String)> {
     let mut variables: Vec<(String, String)> = Vec::new();
     for line in env.lines() {
@@ -1567,7 +2042,16 @@ fn kept_environment(env: &str) -> Vec<(String, String)> {
 /// `from` in the environment rustc gave it, with `order` in the place of
 /// `first_order`. It writes where the kept link wrote (a Mach-O
 /// executable's signature names its file), and `out` gets a copy.
-fn relink(dir: &Path, from: &Path, first_order: &Path, order: &Path, out: &Path) {
+#[cfg(not(windows))]
+fn relink(
+    dir: &Path,
+    from: &Path,
+    first_order: &Path,
+    order: &Path,
+    _first_map: &Path,
+    _map: &Path,
+    out: &Path,
+) {
     let args = std::fs::read_to_string(dir.join("args.txt")).expect("the kept link's arguments");
     let args = relink_args(
         &args,
@@ -1597,8 +2081,92 @@ fn relink(dir: &Path, from: &Path, first_order: &Path, order: &Path, out: &Path)
     std::fs::copy(written, out).unwrap();
 }
 
+#[cfg(windows)]
+fn relink(
+    dir: &Path,
+    from: &Path,
+    first_order: &Path,
+    order: &Path,
+    first_map: &Path,
+    map: &Path,
+    out: &Path,
+) {
+    let real_linker = PathBuf::from(
+        std::fs::read_to_string(dir.join("real-linker.txt"))
+            .expect("the kept real-linker path")
+            .trim(),
+    );
+    let first_order_s = first_order.display().to_string();
+    let order_s = order.display().to_string();
+    let first_map_s = first_map.display().to_string();
+    let map_s = map.display().to_string();
+    let raw_args = std::fs::read_to_string(dir.join("args.nul")).expect("the kept link's args.nul");
+    let mut args: Vec<String> = Vec::new();
+    let mut rsp_texts: Vec<String> = Vec::new();
+    let mut rsp_idx = 0usize;
+    for arg in raw_args.split('\0').filter(|a| !a.is_empty()) {
+        if let Some(rsp_path) = arg.strip_prefix('@') {
+            let text = std::fs::read_to_string(rsp_path)
+                .unwrap_or_else(|e| panic!("check: reading kept response file {rsp_path}: {e}"));
+            let replaced = text
+                .replace(&first_order_s, &order_s)
+                .replace(&first_map_s, &map_s);
+            let relink_rsp = dir.join(format!("rsp-relink-{rsp_idx}.txt"));
+            rsp_idx += 1;
+            std::fs::write(&relink_rsp, &replaced).unwrap();
+            rsp_texts.push(replaced);
+            args.push(format!("@{}", relink_rsp.display()));
+        } else {
+            args.push(
+                arg.replace(&first_order_s, &order_s)
+                    .replace(&first_map_s, &map_s),
+            );
+        }
+    }
+    let written_raw = extract_windows_out_path(&args, &rsp_texts)
+        .expect("the kept Windows link names its executable after /OUT:");
+    let written = {
+        let p = PathBuf::from(&written_raw);
+        if p.is_relative() {
+            from.join(p)
+        } else {
+            p
+        }
+    };
+    let raw_env = std::fs::read_to_string(dir.join("env.nul")).expect("the kept link's env.nul");
+    let env: Vec<(String, String)> = raw_env
+        .split('\0')
+        .filter_map(|entry| entry.split_once('='))
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect();
+    let done = Command::new(&real_linker)
+        .args(["-flavor", "link"])
+        .args(&args)
+        .env_clear()
+        .envs(env)
+        .current_dir(from)
+        .output()
+        .unwrap_or_else(|e| panic!("check: running {}: {e}", real_linker.display()));
+    assert!(
+        done.status.success(),
+        "check: linking {} again with {}:\n{}\n{}",
+        out.display(),
+        order.display(),
+        String::from_utf8_lossy(&done.stdout),
+        String::from_utf8_lossy(&done.stderr)
+    );
+    std::fs::copy(&written, out).unwrap_or_else(|e| {
+        panic!(
+            "check: copying {} to {}: {e}",
+            written.display(),
+            out.display()
+        )
+    });
+}
+
 /// A directory holding `ld.lld`, for the C compiler's -B (Linux): the one
 /// on PATH, else the newest versioned one.
+#[cfg(not(windows))]
 fn lld_dir(cache: &Path) -> PathBuf {
     let link = cache.join("lld").join("ld.lld");
     if link.exists() {
@@ -1669,10 +2237,11 @@ fn fork_patch(copy: &Path, checkout: &Path) -> String {
         .find_map(|l| l.trim().strip_prefix("git = "))
         .expect("blake3-servil comes by git")
         .trim_matches('"');
-    format!(
-        "patch.\"{git}\".blake3-servil.path=\"{}\"",
-        servil_crate(checkout).display()
-    )
+    let escaped = servil_crate(checkout)
+        .display()
+        .to_string()
+        .replace('\\', "\\\\");
+    format!("patch.\"{git}\".blake3-servil.path=\"{escaped}\"")
 }
 
 /// Where the `blake3-servil` crate sits in a checkout of BLAKE3-Servil's
@@ -1848,7 +2417,7 @@ mod tests {
         write("two", "blake3-servil-core");
         write("two/threads", "blake3-servil");
         write("other", "blake3-servil-core");
-        let canonical = |sub: &str| std::fs::canonicalize(dir.join(sub)).unwrap();
+        let canonical = |sub: &str| super::canonicalize_path(&dir.join(sub)).unwrap();
         assert_eq!(super::fork_checkout(&dir.join("one")), canonical("one"));
         assert_eq!(super::fork_checkout(&dir.join("two")), canonical("two"));
         let refused = std::panic::catch_unwind(|| super::fork_checkout(&dir.join("other")));
@@ -2221,7 +2790,11 @@ mod tests {
             super::fork_patch(&copy, &checkout),
             format!(
                 "patch.\"https://example.org/B3\".blake3-servil.path=\"{}\"",
-                checkout.join("threads").display()
+                checkout
+                    .join("threads")
+                    .display()
+                    .to_string()
+                    .replace('\\', "\\\\")
             )
         );
         std::fs::remove_dir_all(&dir).unwrap();
@@ -2548,5 +3121,196 @@ mod tests {
             );
         })
         .is_err());
+    }
+
+    /// Windows `/MAP:` parsing emits canonical `nm` lines for `CODE` public and
+    /// static symbols while skipping `DATA` sections and entry-point trailers.
+    #[test]
+    fn windows_map_parser_extracts_code_public_and_static_symbols() {
+        let map = "\
+ p0\n\
+\n\
+ Timestamp is 00000000 (Repro mode)\n\
+\n\
+ Preferred load address is 0000000140000000\n\
+\n\
+ Start         Length     Name                   Class\n\
+ 0001:00000000 00000057H .text                   CODE\n\
+ 0002:0000001c 0000000cH .xdata                  DATA\n\
+\n\
+  Address         Publics by Value              Rva+Base               Lib:Object\n\
+\n\
+ 0001:00000010       entry                      0000000140001010     a.obj\n\
+ 0001:00000040       fn_alpha                   0000000140001040     a.obj\n\
+ 0002:00000000       const_data                 0000000140002000     a.obj\n\
+\n\
+ entry point at         0001:00000010\n\
+\n\
+ Static symbols\n\
+\n\
+ 0001:00000000       _RNvC1a7fn_priv            0000000140001000     a.obj\n\
+";
+        let nm = super::parse_msvc_map(map);
+        assert_eq!(
+            super::functions_named(&nm),
+            ["_RNvC1a7fn_priv", "entry", "fn_alpha"]
+        );
+        assert_eq!(
+            super::defined_function_order(&nm),
+            ["_RNvC1a7fn_priv", "entry", "fn_alpha"]
+        );
+        assert!(!nm.contains("const_data"));
+    }
+
+    /// Windows `@response-file` UTF-16LE BOM and UTF-8 decoding + `/OUT:` extraction.
+    #[test]
+    fn windows_rsp_decoding_and_out_extraction() {
+        let content = "\"/NOLOGO\"\n\"/OUT:C:\\work\\bench_hashes-abc.exe\"\n/OPT:REF,NOICF\n";
+        let mut utf16 = vec![0xFFu8, 0xFEu8];
+        for u in content.encode_utf16() {
+            utf16.extend_from_slice(&u.to_le_bytes());
+        }
+        assert_eq!(super::decode_rsp_bytes(&utf16), content);
+        assert_eq!(super::decode_rsp_bytes(content.as_bytes()), content);
+        assert_eq!(
+            super::extract_windows_out_path(&[], &[content.to_owned()]).as_deref(),
+            Some(r"C:\work\bench_hashes-abc.exe")
+        );
+        assert_eq!(
+            super::extract_windows_out_path(&["/out:C:\\x\\a.exe".into()], &[]).as_deref(),
+            Some(r"C:\x\a.exe")
+        );
+        // Multi-arg line with spaces inside quoted /OUT: value and non-ASCII prefix safety.
+        assert_eq!(
+            super::extract_windows_out_path(
+                &["ééé".into()],
+                &["/NOLOGO /OUT:\"C:\\Build Output\\bench.exe\" /OPT:REF".into()],
+            )
+            .as_deref(),
+            Some(r"C:\Build Output\bench.exe")
+        );
+        assert!(
+            super::version_key(std::path::Path::new("10.0.26100.0"))
+                > super::version_key(std::path::Path::new("10.0.9999.0"))
+        );
+        assert_eq!(
+            super::strip_windows_verbatim(r"\\?\C:\Users\john\work\BLAKE3"),
+            r"C:\Users\john\work\BLAKE3"
+        );
+        assert_eq!(
+            super::strip_windows_verbatim(r"\\?\UNC\server\share\BLAKE3"),
+            r"\\server\share\BLAKE3"
+        );
+        assert_eq!(
+            super::strip_windows_verbatim(r"C:\Users\john\work\BLAKE3"),
+            r"C:\Users\john\work\BLAKE3"
+        );
+    }
+
+    /// Live end-to-end Windows `rust-lld` relinking test: compiles a small
+    /// `no_std` object, links seed 0 through `keeping_cc` (`keeping-linker.exe`
+    /// -> `rust-lld.exe -flavor link /ORDER:@ /MAP: /BREPRO /OPT:REF,NOICF`),
+    /// verifies byte-for-byte reproduction on repeated relink, and verifies a
+    /// different order file produces a distinct realized function order.
+    #[cfg(windows)]
+    #[test]
+    fn windows_rust_lld_relink_reorders_functions_and_reproduces_bytes() {
+        let dir =
+            std::env::temp_dir().join(format!("bench-check-winrelink-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("tiny.rs");
+        let obj = dir.join("tiny.obj");
+        std::fs::write(
+            &src,
+            "#![no_std]\n#![crate_type = \"lib\"]\n\
+             #[inline(never)] #[unsafe(no_mangle)] pub extern \"C\" fn fn_alpha(x: u32) -> u32 { x.wrapping_mul(3).wrapping_add(1) }\n\
+             #[inline(never)] #[unsafe(no_mangle)] pub extern \"C\" fn fn_beta(x: u32) -> u32 { x.wrapping_mul(5).wrapping_add(2) }\n\
+             #[inline(never)] #[unsafe(no_mangle)] pub extern \"C\" fn fn_gamma(x: u32) -> u32 { x.wrapping_mul(7).wrapping_add(3) }\n\
+             #[unsafe(no_mangle)] pub extern \"C\" fn entry(x: u32) -> u32 { fn_alpha(x) + fn_beta(x) + fn_gamma(x) }\n",
+        )
+        .unwrap();
+        let compile = std::process::Command::new("rustc")
+            .args(["-C", "opt-level=2", "--emit=obj", "-o"])
+            .arg(&obj)
+            .arg(&src)
+            .output()
+            .expect("rustc compiles tiny.rs");
+        assert!(
+            compile.status.success(),
+            "rustc tiny.rs failed: {}",
+            String::from_utf8_lossy(&compile.stderr)
+        );
+
+        let link_dir = dir.join("link");
+        let bench_exe = std::env::current_exe()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("bench-hashes.exe");
+        assert!(
+            bench_exe.is_file(),
+            "expected compiled bench-hashes.exe at {}",
+            bench_exe.display()
+        );
+        let wrapper = super::keeping_cc_with(&link_dir, &bench_exe);
+        let ord0 = dir.join("order-0.txt");
+        let ord1 = dir.join("order-1.txt");
+        std::fs::write(&ord0, "fn_gamma\nfn_alpha\nfn_beta\nentry\n").unwrap();
+        std::fs::write(&ord1, "fn_beta\nentry\nfn_gamma\nfn_alpha\n").unwrap();
+        let built = dir.join("built.exe");
+        let exe0 = dir.join("seed-0.exe");
+        let map0 = exe0.with_extension("map");
+        let again = dir.join("again.exe");
+        let again_map = again.with_extension("map");
+        let exe1 = dir.join("seed-1.exe");
+        let map1 = exe1.with_extension("map");
+
+        // Feed arguments through a UTF-16LE BOM response file, matching rustc.
+        let rsp_in = dir.join("in.rsp");
+        let rsp_body = format!(
+            "/BREPRO\n/OPT:REF,NOICF\n/SUBSYSTEM:CONSOLE\n/ENTRY:entry\n\"/ORDER:@{}\"\n\"/MAP:{}\"\n\"/OUT:{}\"\n\"{}\"\n",
+            ord0.display(),
+            map0.display(),
+            built.display(),
+            obj.display(),
+        );
+        let mut utf16 = vec![0xFFu8, 0xFEu8];
+        for u in rsp_body.encode_utf16() {
+            utf16.extend_from_slice(&u.to_le_bytes());
+        }
+        std::fs::write(&rsp_in, utf16).unwrap();
+
+        let status = std::process::Command::new(&wrapper)
+            .arg(format!("@{}", rsp_in.display()))
+            .status()
+            .expect("keeping-linker runs");
+        assert!(status.success(), "keeping-linker initial link failed");
+        std::fs::copy(&built, &exe0).unwrap();
+        // Remove the ephemeral input rsp (just as rustc does) to prove relink uses its kept copy.
+        std::fs::remove_file(&rsp_in).unwrap();
+
+        super::relink(&link_dir, &dir, &ord0, &ord0, &map0, &again_map, &again);
+        assert_eq!(
+            std::fs::read(&exe0).unwrap(),
+            std::fs::read(&again).unwrap(),
+            "repeated relink with identical order must match byte for byte"
+        );
+
+        super::relink(&link_dir, &dir, &ord0, &ord1, &map0, &map1, &exe1);
+        let nm0 = super::symbol_table_output(&exe0);
+        let nm1 = super::symbol_table_output(&exe1);
+        super::assert_distinct_realized_orders(&nm0, &nm1, &exe0, &exe1);
+        assert_eq!(
+            super::defined_function_order(&nm0),
+            ["fn_gamma", "fn_alpha", "fn_beta", "entry"]
+        );
+        assert_eq!(
+            super::defined_function_order(&nm1),
+            ["fn_beta", "entry", "fn_gamma", "fn_alpha"]
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

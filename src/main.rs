@@ -3444,6 +3444,10 @@ impl std::hash::BuildHasher for Seeded {
 }
 
 fn main() {
+    #[cfg(windows)]
+    if check::is_keeping_linker() {
+        std::process::exit(check::run_keeping_linker());
+    }
     // Before any thread exists: threads and child processes keep the CPUs
     // and the memory policy they were made with.
     keep_to_one_memory_node();

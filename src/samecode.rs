@@ -10,8 +10,9 @@
 //!
 //! Both builds use one path because source paths and crate metadata also reach
 //! the executable. Separate paths introduce differences unrelated to the change.
-//! Supports 64-bit little-endian ELF and 64-bit little-endian Mach-O: `compare`
-//! returns None on other formats, and `check` measures as before.
+//! Supports 64-bit little-endian ELF, 64-bit little-endian Mach-O, and 64-bit
+//! PE32+ (Windows): `compare` returns None on other formats, and `check`
+//! measures as before.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -33,6 +34,14 @@ const N_STAB: u8 = 0xe0;
 const N_TYPE: u8 = 0x0e;
 const N_SECT: u8 = 0x0e;
 
+const PE32_PLUS_MAGIC: u16 = 0x020b;
+const IMAGE_FILE_MACHINE_AMD64: u16 = 0x8664;
+const IMAGE_FILE_MACHINE_ARM64: u16 = 0xaa64;
+const IMAGE_DIRECTORY_ENTRY_DEBUG: usize = 6;
+const IMAGE_DEBUG_TYPE_CODEVIEW: u32 = 2;
+const IMAGE_DEBUG_TYPE_REPRO: u32 = 16;
+const IMAGE_SCN_MEM_DISCARDABLE: u32 = 0x0200_0000;
+
 enum Format {
     Elf,
     MachO {
@@ -40,6 +49,7 @@ enum Format {
         symtab: Option<(usize, usize, usize, usize)>,
         raw: Vec<u8>,
     },
+    Pe64,
 }
 
 /// Allocated sections: name, address, size and contents (empty for NOBITS/ZEROFILL).
@@ -72,7 +82,7 @@ fn strip_legacy_hash(name: &str) -> &str {
     }
 }
 
-/// A 64-bit little-endian ELF or Mach-O file's image; None for any other file.
+/// A 64-bit little-endian ELF, Mach-O, or PE32+ file's image; None for any other file.
 fn read(path: &Path) -> Option<Image> {
     let d = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     if d.len() >= 64 && &d[..4] == b"\x7fELF" && d[4] == 2 && d[5] == 1 {
@@ -81,7 +91,132 @@ fn read(path: &Path) -> Option<Image> {
     if d.len() >= 32 && u32_at(&d, 0) == MH_MAGIC_64 {
         return read_macho(d);
     }
+    if d.len() >= 0x40 && &d[..2] == b"MZ" {
+        return read_pe64(&d);
+    }
     None
+}
+
+/// A 64-bit little-endian PE32+ (Windows) file's image: every non-discardable
+/// section, with `IMAGE_DIRECTORY_ENTRY_DEBUG` entries and payloads (CodeView
+/// RSDS GUIDs and `.pdb` paths) zeroed so build metadata behaves like ELF's
+/// `.note.gnu.build-id` and Mach-O's `LC_UUID`.
+fn read_pe64(d: &[u8]) -> Option<Image> {
+    let pe = u32_at(d, 0x3c) as usize;
+    if pe.checked_add(24)? > d.len() || &d[pe..pe + 4] != b"PE\0\0" {
+        return None;
+    }
+    let machine = u16_at(d, pe + 4);
+    if !matches!(machine, IMAGE_FILE_MACHINE_AMD64 | IMAGE_FILE_MACHINE_ARM64) {
+        return None;
+    }
+    let nsects = u16_at(d, pe + 6) as usize;
+    let opt_size = u16_at(d, pe + 20) as usize;
+    let opt = pe + 24;
+    let sect_table = opt.checked_add(opt_size)?;
+    if opt_size < 112 || sect_table.checked_add(nsects.checked_mul(40)?)? > d.len() {
+        return None;
+    }
+    if u16_at(d, opt) != PE32_PLUS_MAGIC {
+        return None;
+    }
+    let image_base = u64_at(d, opt + 24);
+    let num_rvas = u32_at(d, opt + 108) as usize;
+
+    // Collect RVA spans of the IMAGE_DEBUG_DIRECTORY table and every referenced
+    // debug payload (e.g. CodeView RSDS PDB path/GUID) to mask out cleanly.
+    let mut debug_rvas: Vec<(u64, u64)> = Vec::new();
+    let rva_to_file = |rva: u32| -> Option<usize> {
+        for i in 0..nsects {
+            let so = sect_table + i * 40;
+            let vsize = u32_at(d, so + 8);
+            let vaddr = u32_at(d, so + 12);
+            let raw_size = u32_at(d, so + 16);
+            let raw_ptr = u32_at(d, so + 20);
+            let span = vsize.max(raw_size);
+            if rva >= vaddr && rva - vaddr < span {
+                let off = (rva - vaddr) as usize;
+                if off < raw_size as usize {
+                    return (raw_ptr as usize).checked_add(off);
+                }
+            }
+        }
+        None
+    };
+    if num_rvas > IMAGE_DIRECTORY_ENTRY_DEBUG
+        && opt_size >= 112 + (IMAGE_DIRECTORY_ENTRY_DEBUG + 1) * 8
+    {
+        let dd = opt + 112 + IMAGE_DIRECTORY_ENTRY_DEBUG * 8;
+        let dir_rva = u32_at(d, dd);
+        let dir_size = u32_at(d, dd + 4);
+        if dir_rva != 0 && dir_size != 0 {
+            if let Some(file_off) = rva_to_file(dir_rva) {
+                let count = (dir_size as usize) / 28;
+                for j in 0..count {
+                    let eo = file_off + j * 28;
+                    if eo + 28 > d.len() {
+                        break;
+                    }
+                    let dtype = u32_at(d, eo + 12);
+                    // Mask only build-metadata debug entries (CodeView RSDS PDB
+                    // path/GUID and /Brepro hash), preserving execution-relevant
+                    // entries such as IMAGE_DEBUG_TYPE_EX_DLLCHARACTERISTICS.
+                    if !matches!(dtype, IMAGE_DEBUG_TYPE_CODEVIEW | IMAGE_DEBUG_TYPE_REPRO) {
+                        continue;
+                    }
+                    let entry_rva = dir_rva as u64 + (j * 28) as u64;
+                    debug_rvas.push((entry_rva, entry_rva + 28));
+                    let size_of_data = u32_at(d, eo + 16) as u64;
+                    let addr_of_raw = u32_at(d, eo + 20) as u64;
+                    if addr_of_raw != 0 && size_of_data != 0 {
+                        debug_rvas.push((addr_of_raw, addr_of_raw + size_of_data));
+                    }
+                }
+            }
+        }
+    }
+
+    let mut sections = BTreeMap::new();
+    for i in 0..nsects {
+        let so = sect_table + i * 40;
+        let chars = u32_at(d, so + 36);
+        if chars & IMAGE_SCN_MEM_DISCARDABLE != 0 {
+            continue;
+        }
+        let name = fixed_cstr(&d[so..so + 8]);
+        // Fail closed on duplicate section names rather than overwriting an
+        // earlier section and risking a false Verdict::Same.
+        if sections.contains_key(&name) {
+            return None;
+        }
+        let vsize = u32_at(d, so + 8) as u64;
+        let vaddr = u32_at(d, so + 12) as u64;
+        let raw_size = u32_at(d, so + 16) as usize;
+        let raw_ptr = u32_at(d, so + 20) as usize;
+        let take = raw_size.min(usize::try_from(vsize).unwrap_or(raw_size));
+        let mut body = if take == 0 {
+            Vec::new()
+        } else {
+            let end = raw_ptr.checked_add(take)?;
+            if end > d.len() {
+                return None;
+            }
+            d[raw_ptr..end].to_vec()
+        };
+        let sec_end = vaddr + body.len() as u64;
+        for &(dr_start, dr_end) in &debug_rvas {
+            let lo = dr_start.max(vaddr);
+            let hi = dr_end.min(sec_end);
+            if lo < hi {
+                body[(lo - vaddr) as usize..(hi - vaddr) as usize].fill(0);
+            }
+        }
+        sections.insert(name, (image_base + vaddr, vsize, body));
+    }
+    Some(Image {
+        format: Format::Pe64,
+        sections,
+    })
 }
 
 fn read_elf(d: &[u8]) -> Option<Image> {
@@ -270,7 +405,54 @@ fn functions_of(path: &Path, image: &Image) -> BTreeMap<String, Vec<(u64, Vec<u8
             *symtab,
             image.sections.get("__TEXT,__text"),
         ),
+        Format::Pe64 => functions_pe64(path, image.sections.get(".text")),
     }
+}
+
+/// Each PE32+ `.text` function's span and bytes from the sibling `.map` file
+/// emitted by `/MAP:` alongside `path` (if present).
+fn functions_pe64(
+    path: &Path,
+    text: Option<&(u64, u64, Vec<u8>)>,
+) -> BTreeMap<String, Vec<(u64, Vec<u8>)>> {
+    let Some((t_addr, t_size, t_body)) = text else {
+        return BTreeMap::new();
+    };
+    let Ok(map_text) = std::fs::read_to_string(path.with_extension("map")) else {
+        return BTreeMap::new();
+    };
+    let t_addr = *t_addr;
+    let t_end = t_addr.saturating_add(*t_size);
+    let mut syms: Vec<(u64, String)> = crate::check::parse_msvc_map(&map_text)
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            if f.len() != 3 || !matches!(f[1], "t" | "T") {
+                return None;
+            }
+            let addr = u64::from_str_radix(f[0], 16).ok()?;
+            if !(t_addr..t_end).contains(&addr) {
+                return None;
+            }
+            Some((addr, strip_legacy_hash(f[2]).to_string()))
+        })
+        .collect();
+    syms.sort();
+    let mut starts: Vec<u64> = syms.iter().map(|(a, _)| *a).collect();
+    starts.dedup();
+    let mut found: BTreeMap<String, Vec<(u64, Vec<u8>)>> = BTreeMap::new();
+    for (addr, name) in syms {
+        let next_idx = starts.partition_point(|&s| s <= addr);
+        let end = starts.get(next_idx).copied().unwrap_or(t_end).min(t_end);
+        let size = end - addr;
+        let off = (addr - t_addr) as usize;
+        let bytes = t_body[off..(off + size as usize).min(t_body.len())].to_vec();
+        found.entry(name).or_default().push((size, bytes));
+    }
+    for v in found.values_mut() {
+        v.sort();
+    }
+    found
 }
 
 /// Each ELF function's sizes and bytes, by name (`nm -S -C` over the symbol table).
@@ -385,24 +567,29 @@ fn functions_macho(
 }
 
 /// Read-only sections that hold compiled-in provenance strings (git commits,
-/// bench versions). Executable code and mutable data sections are never masked.
-fn is_provenance_section(name: &str) -> bool {
-    name == ".rodata"
-        || name.starts_with(".rodata.")
-        || matches!(name, "__TEXT,__const" | "__TEXT,__cstring")
+/// bench versions), scoped by binary format so PE `.rdata` never alters ELF
+/// or Mach-O comparison. Executable code and mutable data are never masked.
+fn is_provenance_section(format: &Format, name: &str) -> bool {
+    match format {
+        Format::Elf => name == ".rodata" || name.starts_with(".rodata."),
+        Format::MachO { .. } => matches!(name, "__TEXT,__const" | "__TEXT,__cstring"),
+        Format::Pe64 => name == ".rdata" || name.starts_with(".rdata."),
+    }
 }
 
 /// Whether `a` and `b` hold the same allocated code and data at the same
 /// addresses, with `masks` (the declared provenance strings) zeroed only in
-/// read-only provenance sections (`.rodata*`, `__TEXT,__const`,
-/// `__TEXT,__cstring`). On ELF, `.note.gnu.build-id` is excluded; on Mach-O,
-/// `LC_UUID` and `__LINKEDIT` are excluded. None where either file has another
-/// format.
+/// read-only provenance sections (`.rodata*` on ELF, `__TEXT,__const` /
+/// `__TEXT,__cstring` on Mach-O, `.rdata*` on PE32+). On ELF,
+/// `.note.gnu.build-id` is excluded; on Mach-O, `LC_UUID` and `__LINKEDIT` are
+/// excluded; on PE32+, CodeView and Repro debug entries are excluded. None
+/// where either file has another format.
 pub fn compare(a: &Path, b: &Path, masks: &[&str]) -> Option<Verdict> {
     let (mut ia, mut ib) = (read(a)?, read(b)?);
     for image in [&mut ia, &mut ib] {
+        let format = &image.format;
         for (name, (_, _, body)) in &mut image.sections {
-            if is_provenance_section(name) {
+            if is_provenance_section(format, name) {
                 mask_strings(body, masks);
             }
         }
@@ -1057,6 +1244,242 @@ mod macos_native_tests {
         let dir = std::env::temp_dir().join(format!("samecode-macos-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let copy = dir.join("exe");
+        let mut data = std::fs::read(&exe).unwrap();
+        let at = data
+            .windows(MARK.len())
+            .position(|w| w == MARK.as_bytes())
+            .expect("the mark in the binary");
+        data[at..at + MARK.len()].copy_from_slice(other.as_bytes());
+        std::fs::write(&copy, data).unwrap();
+        assert!(
+            matches!(compare(&exe, &copy, &[]), Some(Verdict::Differs { .. })),
+            "unmasked, a commit differs"
+        );
+        assert_eq!(compare(&exe, &copy, &[MARK, other]), Some(Verdict::Same));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod pe64_tests {
+    use super::*;
+
+    /// Build a minimal valid PE32+ (AMD64) binary with `.text`, `.rdata`
+    /// (containing provenance bytes + an `IMAGE_DEBUG_DIRECTORY` pointing to an
+    /// RSDS payload), and a discardable `.reloc` section.
+    fn synthetic_pe64(text: &[u8], rdata_payload: &[u8], rsds: &[u8], reloc_byte: u8) -> Vec<u8> {
+        let pe_off: usize = 0x80;
+        let opt_size: usize = 240; // standard PE32+ optional header with 16 data directories
+        let nsects: usize = 3;
+        let headers_end = pe_off + 24 + opt_size + nsects * 40;
+        let text_raw_ptr: usize = 0x400;
+        let rdata_raw_ptr: usize = 0x600;
+        let reloc_raw_ptr: usize = 0x800;
+        assert!(headers_end <= text_raw_ptr);
+
+        // Layout inside `.rdata` (RVA 0x2000):
+        //   0x00..0x40: rdata_payload (padded to 64 B)
+        //   0x40..0x5c: IMAGE_DEBUG_DIRECTORY (28 B)
+        //   0x60..    : rsds payload
+        let debug_dir_off = 0x40usize;
+        let rsds_off = 0x60usize;
+        let mut rdata = vec![0u8; rsds_off + rsds.len()];
+        rdata[..rdata_payload.len()].copy_from_slice(rdata_payload);
+        // IMAGE_DEBUG_DIRECTORY: SizeOfData @ +16, AddressOfRawData @ +20, PointerToRawData @ +24
+        rdata[debug_dir_off + 12..debug_dir_off + 16].copy_from_slice(&2u32.to_le_bytes());
+        rdata[debug_dir_off + 16..debug_dir_off + 20]
+            .copy_from_slice(&(rsds.len() as u32).to_le_bytes());
+        rdata[debug_dir_off + 20..debug_dir_off + 24]
+            .copy_from_slice(&((0x2000 + rsds_off) as u32).to_le_bytes());
+        rdata[debug_dir_off + 24..debug_dir_off + 28]
+            .copy_from_slice(&((rdata_raw_ptr + rsds_off) as u32).to_le_bytes());
+        rdata[rsds_off..rsds_off + rsds.len()].copy_from_slice(rsds);
+
+        let mut img = vec![0u8; reloc_raw_ptr + 0x200];
+        img[0..2].copy_from_slice(b"MZ");
+        img[0x3c..0x40].copy_from_slice(&(pe_off as u32).to_le_bytes());
+        img[pe_off..pe_off + 4].copy_from_slice(b"PE\0\0");
+        img[pe_off + 4..pe_off + 6].copy_from_slice(&IMAGE_FILE_MACHINE_AMD64.to_le_bytes());
+        img[pe_off + 6..pe_off + 8].copy_from_slice(&(nsects as u16).to_le_bytes());
+        img[pe_off + 20..pe_off + 22].copy_from_slice(&(opt_size as u16).to_le_bytes());
+
+        let opt = pe_off + 24;
+        img[opt..opt + 2].copy_from_slice(&PE32_PLUS_MAGIC.to_le_bytes());
+        img[opt + 24..opt + 32].copy_from_slice(&0x0000_0001_4000_0000u64.to_le_bytes());
+        img[opt + 108..opt + 112].copy_from_slice(&16u32.to_le_bytes());
+        // DataDirectory[IMAGE_DIRECTORY_ENTRY_DEBUG]
+        let dd = opt + 112 + IMAGE_DIRECTORY_ENTRY_DEBUG * 8;
+        img[dd..dd + 4].copy_from_slice(&((0x2000 + debug_dir_off) as u32).to_le_bytes());
+        img[dd + 4..dd + 8].copy_from_slice(&28u32.to_le_bytes());
+
+        let write_sect = |buf: &mut [u8],
+                          idx: usize,
+                          name: &[u8; 8],
+                          vsize: u32,
+                          vaddr: u32,
+                          raw_size: u32,
+                          raw_ptr: u32,
+                          chars: u32| {
+            let so = opt + opt_size + idx * 40;
+            buf[so..so + 8].copy_from_slice(name);
+            buf[so + 8..so + 12].copy_from_slice(&vsize.to_le_bytes());
+            buf[so + 12..so + 16].copy_from_slice(&vaddr.to_le_bytes());
+            buf[so + 16..so + 20].copy_from_slice(&raw_size.to_le_bytes());
+            buf[so + 20..so + 24].copy_from_slice(&raw_ptr.to_le_bytes());
+            buf[so + 36..so + 40].copy_from_slice(&chars.to_le_bytes());
+        };
+        write_sect(
+            &mut img,
+            0,
+            b".text\0\0\0",
+            text.len() as u32,
+            0x1000,
+            0x200,
+            text_raw_ptr as u32,
+            0x6000_0020,
+        );
+        write_sect(
+            &mut img,
+            1,
+            b".rdata\0\0",
+            rdata.len() as u32,
+            0x2000,
+            0x200,
+            rdata_raw_ptr as u32,
+            0x4000_0040,
+        );
+        write_sect(
+            &mut img,
+            2,
+            b".reloc\0\0",
+            8,
+            0x3000,
+            0x200,
+            reloc_raw_ptr as u32,
+            0x4200_0040,
+        );
+
+        img[text_raw_ptr..text_raw_ptr + text.len()].copy_from_slice(text);
+        img[rdata_raw_ptr..rdata_raw_ptr + rdata.len()].copy_from_slice(&rdata);
+        img[reloc_raw_ptr] = reloc_byte;
+        img
+    }
+
+    #[test]
+    fn pe64_samecode_masks_provenance_and_debug_dir_and_catches_code_changes() {
+        let dir = std::env::temp_dir().join(format!("samecode-pe64-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let old_sha = "1111111111111111111111111111111111111111";
+        let new_sha = "2222222222222222222222222222222222222222";
+        let a = dir.join("a.exe");
+        let b = dir.join("b.exe");
+        let c = dir.join("c.exe");
+        std::fs::write(
+            &a,
+            synthetic_pe64(&[0x90; 32], old_sha.as_bytes(), b"RSDS-guid-A-a.pdb", 0x01),
+        )
+        .unwrap();
+        std::fs::write(
+            &b,
+            synthetic_pe64(&[0x90; 32], new_sha.as_bytes(), b"RSDS-guid-B-b.pdb", 0xFF),
+        )
+        .unwrap();
+        let mut changed_text = [0x90u8; 32];
+        changed_text[20] = 0xc3;
+        std::fs::write(
+            &c,
+            synthetic_pe64(
+                &changed_text,
+                old_sha.as_bytes(),
+                b"RSDS-guid-A-a.pdb",
+                0x01,
+            ),
+        )
+        .unwrap();
+
+        let map = "\
+ Start         Length     Name                   Class\n\
+ 0001:00000000 00000020H .text                   CODE\n\
+  Address         Publics by Value              Rva+Base               Lib:Object\n\
+ 0001:00000000       fn_one                     0000000140001000     a.obj\n\
+ 0001:00000010       fn_two                     0000000140001010     a.obj\n";
+        std::fs::write(a.with_extension("map"), map).unwrap();
+        std::fs::write(c.with_extension("map"), map).unwrap();
+
+        // Different provenance + RSDS debug payload + discardable .reloc -> Same when masked, Differs unmasked.
+        assert!(
+            matches!(compare(&a, &b, &[]), Some(Verdict::Differs { sections, .. }) if sections == [".rdata"])
+        );
+        assert_eq!(compare(&a, &b, &[old_sha, new_sha]), Some(Verdict::Same));
+
+        // 1-byte code change in fn_two -> Differs naming `.text` and `fn_two`.
+        assert_eq!(
+            compare(&a, &c, &[old_sha, new_sha]),
+            Some(Verdict::Differs {
+                sections: vec![".text".into()],
+                resized: vec![],
+                changed: vec!["fn_two".into()],
+            })
+        );
+
+        // Executable `.text` must never be masked by provenance strings.
+        let t1 = dir.join("t1.exe");
+        let t2 = dir.join("t2.exe");
+        std::fs::write(&t1, synthetic_pe64(old_sha.as_bytes(), b"same", b"RSDS", 0)).unwrap();
+        std::fs::write(&t2, synthetic_pe64(new_sha.as_bytes(), b"same", b"RSDS", 0)).unwrap();
+        assert!(
+            matches!(compare(&t1, &t2, &[old_sha, new_sha]), Some(Verdict::Differs { sections, .. }) if sections == [".text"])
+        );
+
+        // Non-CodeView/Repro debug directory entries (e.g. EX_DLLCHARACTERISTICS = 20)
+        // must NOT be masked: a difference there must report Verdict::Differs.
+        let mut cet1 = synthetic_pe64(&[0x90; 32], b"same", b"CET1", 0);
+        let mut cet2 = synthetic_pe64(&[0x90; 32], b"same", b"CET2", 0);
+        cet1[0x600 + 0x40 + 12..0x600 + 0x40 + 16].copy_from_slice(&20u32.to_le_bytes());
+        cet2[0x600 + 0x40 + 12..0x600 + 0x40 + 16].copy_from_slice(&20u32.to_le_bytes());
+        let p_cet1 = dir.join("cet1.exe");
+        let p_cet2 = dir.join("cet2.exe");
+        std::fs::write(&p_cet1, cet1).unwrap();
+        std::fs::write(&p_cet2, cet2).unwrap();
+        assert!(
+            matches!(compare(&p_cet1, &p_cet2, &[]), Some(Verdict::Differs { sections, .. }) if sections == [".rdata"])
+        );
+
+        // Duplicate PE section names fail closed (None) rather than overwriting.
+        let mut dup = synthetic_pe64(&[0x90; 32], b"same", b"RSDS", 0);
+        let sec1_off = 0x80 + 24 + 240 + 40;
+        dup[sec1_off..sec1_off + 8].copy_from_slice(b".text\0\0\0");
+        let p_dup = dir.join("dup.exe");
+        std::fs::write(&p_dup, dup).unwrap();
+        assert_eq!(compare(&p_dup, &p_dup, &[]), None);
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod windows_native_tests {
+    use super::*;
+
+    const MARK: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    #[test]
+    fn windows_native_binary_matches_itself_and_masks_commits() {
+        let exe = std::env::current_exe().unwrap();
+        std::hint::black_box(MARK);
+        let image = read(&exe).expect("windows executable parses as PE32+");
+        assert!(
+            image.sections.contains_key(".text"),
+            "PE32+ executable exposes .text"
+        );
+        assert_eq!(compare(&exe, &exe, &[]), Some(Verdict::Same));
+
+        let other = "fedcba9876543210fedcba9876543210fedcba98";
+        let dir = std::env::temp_dir().join(format!("samecode-windows-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let copy = dir.join("exe.exe");
         let mut data = std::fs::read(&exe).unwrap();
         let at = data
             .windows(MARK.len())
