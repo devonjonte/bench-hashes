@@ -365,6 +365,7 @@ function scheduleScrollHash() {
     }, 100 - (now - LAST_SCROLL_SYNC));
   }
 }
+const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 function render() {
   /* A redraw keeps the reader's place on the page. */
   const sx = window.scrollX || 0, sy = window.scrollY || 0;
@@ -407,7 +408,6 @@ function render() {
     if (S.besideNow === undefined) S.besideNow = !!S.before[0];
     if (S.runOpen === undefined) S.runOpen = false;
     const box = document.createElement("div");
-    const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
     const rows = S.details.map(([k, v, a]) => `<dt>${esc(k)}</dt><dd>${a ? `<a href="${esc(a)}">${esc(v)}</a>` : esc(v)}</dd>`).join("");
     const vs = S.before[0] ? `<p class="about">Solid lines: ${esc(S.run)}. Dashed lines: ${esc(S.before[0])}, ${esc(S.before[1])}.</p>` : "";
     box.innerHTML = `<h2>${S.title}</h2><p class="about">${esc(S.about)}</p>${vs}<details class="run"${S.runOpen ? " open" : ""}><summary>About this run</summary><dl>${rows}</dl></details>`;
