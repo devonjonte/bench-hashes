@@ -1,0 +1,47 @@
+$ (cd /Users/benchrunner/checkouts/fork && git fetch --quiet --prune origin)
+$ (cd /Users/benchrunner/checkouts/fork && git fetch --quiet origin +refs/pull/*/head:refs/remotes/origin/pr/*)
+$ (cd /Users/benchrunner/checkouts/fork && git checkout --quiet --force --detach 77d512d3331694007312f0e87c3eaecec7ee993d)
+$ (cd /Users/benchrunner/checkouts/fork && git rev-parse HEAD)
+$ (cd /Users/benchrunner/checkouts/fork && git clean -ffd --quiet)
+$ (cd /Users/benchrunner/checkouts/bench && git fetch --quiet --prune origin)
+$ (cd /Users/benchrunner/checkouts/bench && git fetch --quiet origin +refs/pull/*/head:refs/remotes/origin/pr/*)
+$ (cd /Users/benchrunner/checkouts/bench && git checkout --quiet --force --detach af9f5aaa329ee8bb15a503ccb1e0061fa8d206f0)
+$ (cd /Users/benchrunner/checkouts/bench && git rev-parse HEAD)
+$ (cd /Users/benchrunner/checkouts/bench && git clean -ffd --quiet)
+$ (cd /Users/benchrunner/checkouts/bench && cargo run --release --quiet -- check --fork /Users/benchrunner/checkouts/fork --against b11ce5e5f98016088c3c23edce871816207e6ec9 --when-quiet --keep /Users/benchrunner/tmp/20261227T151304Z-devon-check-v020-v021-m6.20261227T151342Z-mac-m6-timing/samples --cells all --old-bench e5d040f430e47416ae8bb25924860956daa6c86f)
+warning: function `lld_dir` is never used
+    --> src/check.rs:2170:4
+     |
+2170 | fn lld_dir(cache: &Path) -> PathBuf {
+     |    ^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+check: BLAKE3-Servil's working tree (77d512d33316) against b11ce5e5f98016088c3c23edce871816207e6ec9 (b11ce5e5f980)
+check: the change touches 82196 added and 80244 deleted lines in 358 files: .bolt/pins.lock (+9/-0), .bolt/policy (+10/-0), .github/workflows/ci.yml (+146/-8), .github/workflows/docs.yml (+1/-1), .github/workflows/one-assignee.yml (+2/-3), .github/workflows/release-artifacts.yml (+9/-6), .github/workflows/verify-tag.yml (+1/-1), .gitignore (+1/-0), CHANGELOG.md (+119/-0), CONTRIBUTING.md (+15/-7), Cargo.toml (+8/-12), QUALITY.md (+47/-22), and 346 more
+check: its hunks sit in: on:, jobs:, env:, __pycache__/, cargo-causal --base origin/next                    # Causal Testing: verify chan, CI (`.github/workflows/ci.yml`) runs the suites on Linux x86-64 and arm64, every pull request, and by hand for a candidate that changes code for, The supported targets are Tier 1 64-bit Arm (Linux, macOS, bare-metal) and x86-6, and assign the person who makes it. Close the item when nothing is left., unexpected_cfgs = { level = "warn", check-cfg = ['cfg(shuttle)'] }, name = "blake3-servil-core", authors = ["Jack O'Connor <oconnor663@gmail.com>", "Samuel Neves", "John Servil", and 517 more
+check: the old side with the bench at e5d040f430e47416ae8bb25924860956daa6c86f (e5d040f430e4)
+regress: no CPU to pin to (no thread affinity or topology here): the OS places every run's measuring thread
+regress: 4 run pairs using 4 distinct new executable paths and 4 old, over --contenders blake3-servil-st,blake3-servil-mt
+regress: pair 1 of 4 in 244.6 s
+regress: pair 2 of 4 in 244.6 s
+regress: pair 3 of 4 in 244.7 s
+regress: pair 4 of 4 in 244.6 s
+regress: old side: bench e5d040f430e4 clean; servil b11ce5e5f980 clean
+regress: new side: bench af9f5aaa329e clean; servil 77d512d33316 clean
+  faster blake3-servil-mt|shared-os|ContinuousKeyedMessages|64 B: -92.4% (the pairs' geometric mean; 4 pairs, from -93.0% to -91.2%: -93.0% -91.2% -92.6% -92.5%) [cycles -90.3%, instructions -22.9%]
+  SLOWER blake3-servil-mt|solo|BriefIdleManyMessages|8: +24.8% (the pairs' geometric mean; 4 pairs, from +23.3% to +26.3%: +24.9% +24.7% +26.3% +23.3%) [cycles +8.8%, instructions -4.6%]
+  faster blake3-servil-mt|solo|ContinuousKeyedMessages|64 B: -93.8% (the pairs' geometric mean; 4 pairs, from -93.9% to -93.7%: -93.7% -93.9% -93.9% -93.8%) [cycles -93.9%, instructions -41.0%]
+  faster blake3-servil-mt|solo|IdleManyMessages|4: -39.0% (the pairs' geometric mean; 4 pairs, from -40.4% to -37.6%: -39.2% -37.6% -40.4% -38.9%)
+  faster blake3-servil-mt|solo|ManyMessages|3: -47.1% (the pairs' geometric mean; 4 pairs, from -52.2% to -44.9%: -44.9% -45.2% -45.7% -52.2%) [cycles -35.6%, instructions -9.1%]
+  faster blake3-servil-mt|solo|ManyMessages|4: -66.0% (the pairs' geometric mean; 4 pairs, from -68.3% to -62.1%: -65.6% -68.3% -67.7% -62.1%) [cycles -54.4%, instructions -23.5%]
+  faster blake3-servil-mt|solo|ManyMessages|8: -55.8% (the pairs' geometric mean; 4 pairs, from -57.3% to -54.2%: -57.3% -54.2% -55.8% -55.9%) [cycles -46.1%, instructions -4.6%]
+  SLOWER blake3-servil-st|solo|BriefIdleManyMessages|8: +25.6% (the pairs' geometric mean; 4 pairs, from +23.6% to +26.7%: +25.8% +26.2% +26.7% +23.6%) [cycles +8.9%, instructions -4.6%]
+  faster blake3-servil-st|solo|IdleManyMessages|4: -40.9% (the pairs' geometric mean; 4 pairs, from -44.8% to -39.0%: -39.0% -39.8% -40.0% -44.8%)
+  faster blake3-servil-st|solo|ManyMessages|3: -45.4% (the pairs' geometric mean; 4 pairs, from -49.7% to -38.8%: -49.7% -48.6% -38.8% -43.9%) [cycles -34.0%, instructions -9.2%]
+  faster blake3-servil-st|solo|ManyMessages|4: -68.9% (the pairs' geometric mean; 4 pairs, from -70.7% to -65.4%: -69.2% -70.7% -70.0% -65.4%) [cycles -56.5%, instructions -23.5%]
+  faster blake3-servil-st|solo|ManyMessages|6: -44.8% (the pairs' geometric mean; 4 pairs, from -50.3% to -40.0%: -50.3% -40.0% -41.1% -46.9%) [cycles -34.8%, instructions -13.7%]
+  faster blake3-servil-st|solo|ManyMessages|8: -58.1% (the pairs' geometric mean; 4 pairs, from -61.5% to -55.6%: -61.5% -55.6% -58.7% -56.5%) [cycles -47.7%, instructions -4.6%]
+regress: REGRESSION: 2 cells slower
+regress: pipeline lifecycle (4096 rooms, 4 pairs): wall 1.47 -> 1.50 ms; peak RSS 6.6 -> 6.7 MiB (level)
+regress: power during the check: mains power
