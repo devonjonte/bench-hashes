@@ -1,6 +1,6 @@
 $ (cd /Users/benchrunner/checkouts/fork && git fetch --quiet --prune origin)
 $ (cd /Users/benchrunner/checkouts/fork && git fetch --quiet origin +refs/pull/*/head:refs/remotes/origin/pr/*)
-$ (cd /Users/benchrunner/checkouts/fork && git checkout --quiet --force --detach c35cea76659254c1a44a978ba2ccab8e6daec154)
+$ (cd /Users/benchrunner/checkouts/fork && git checkout --quiet --force --detach 77d512d3331694007312f0e87c3eaecec7ee993d)
 $ (cd /Users/benchrunner/checkouts/fork && git rev-parse HEAD)
 $ (cd /Users/benchrunner/checkouts/fork && git clean -ffd --quiet)
 $ (cd /Users/benchrunner/checkouts/bench && git fetch --quiet --prune origin)
@@ -8,7 +8,7 @@ $ (cd /Users/benchrunner/checkouts/bench && git fetch --quiet origin +refs/pull/
 $ (cd /Users/benchrunner/checkouts/bench && git checkout --quiet --force --detach af9f5aaa329ee8bb15a503ccb1e0061fa8d206f0)
 $ (cd /Users/benchrunner/checkouts/bench && git rev-parse HEAD)
 $ (cd /Users/benchrunner/checkouts/bench && git clean -ffd --quiet)
-$ (cd /Users/benchrunner/checkouts/bench && cargo run --release --quiet -- check --fork /Users/benchrunner/checkouts/fork --against b11ce5e5f98016088c3c23edce871816207e6ec9 --when-quiet --keep /Users/benchrunner/tmp/20261226T194915Z-john-check-rel0210-m4-c35cea7.20261226T194955Z-mac-m4-timing/samples --cells all --old-bench e5d040f430e47416ae8bb25924860956daa6c86f)
+$ (cd /Users/benchrunner/checkouts/bench && cargo run --release --quiet -- check --fork /Users/benchrunner/checkouts/fork --against b11ce5e5f98016088c3c23edce871816207e6ec9 --when-quiet --keep /Users/benchrunner/tmp/20261227T151304Z-devon-check-v020-v021-m4.20261227T151351Z-mac-m4-timing/samples --cells all --old-bench e5d040f430e47416ae8bb25924860956daa6c86f)
 warning: function `lld_dir` is never used
     --> src/check.rs:2170:4
      |
@@ -17,41 +17,52 @@ warning: function `lld_dir` is never used
      |
      = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
-check: BLAKE3-Servil's working tree (c35cea766592) against b11ce5e5f98016088c3c23edce871816207e6ec9 (b11ce5e5f980)
-check: the change touches 82187 added and 80238 deleted lines in 358 files: .bolt/pins.lock (+9/-0), .bolt/policy (+10/-0), .github/workflows/ci.yml (+139/-4), .github/workflows/docs.yml (+1/-1), .github/workflows/one-assignee.yml (+2/-3), .github/workflows/release-artifacts.yml (+9/-6), .github/workflows/verify-tag.yml (+1/-1), .gitignore (+1/-0), CHANGELOG.md (+119/-0), CONTRIBUTING.md (+15/-7), Cargo.toml (+8/-12), QUALITY.md (+47/-22), and 346 more
+check: BLAKE3-Servil's working tree (77d512d33316) against b11ce5e5f98016088c3c23edce871816207e6ec9 (b11ce5e5f980)
+check: the change touches 82196 added and 80244 deleted lines in 358 files: .bolt/pins.lock (+9/-0), .bolt/policy (+10/-0), .github/workflows/ci.yml (+146/-8), .github/workflows/docs.yml (+1/-1), .github/workflows/one-assignee.yml (+2/-3), .github/workflows/release-artifacts.yml (+9/-6), .github/workflows/verify-tag.yml (+1/-1), .gitignore (+1/-0), CHANGELOG.md (+119/-0), CONTRIBUTING.md (+15/-7), Cargo.toml (+8/-12), QUALITY.md (+47/-22), and 346 more
 check: its hunks sit in: on:, jobs:, env:, __pycache__/, cargo-causal --base origin/next                    # Causal Testing: verify chan, CI (`.github/workflows/ci.yml`) runs the suites on Linux x86-64 and arm64, every pull request, and by hand for a candidate that changes code for, The supported targets are Tier 1 64-bit Arm (Linux, macOS, bare-metal) and x86-6, and assign the person who makes it. Close the item when nothing is left., unexpected_cfgs = { level = "warn", check-cfg = ['cfg(shuttle)'] }, name = "blake3-servil-core", authors = ["Jack O'Connor <oconnor663@gmail.com>", "Samuel Neves", "John Servil", and 517 more
 check: the old side with the bench at e5d040f430e47416ae8bb25924860956daa6c86f (e5d040f430e4)
 regress: no CPU to pin to (no thread affinity or topology here): the OS places every run's measuring thread
 regress: 4 run pairs using 4 distinct new executable paths and 4 old, over --contenders blake3-servil-st,blake3-servil-mt
-regress: pair 1 of 4 in 255.2 s
-regress: pair 2 of 4 in 255.8 s
-regress: pair 3 of 4 in 256.1 s
-regress: pair 4 of 4 in 256.1 s
+regress: pair 1 of 4 in 255.8 s
+clocks: other programs kept 2.47 CPUs busy from 414.6 s to 415.7 s; measurements in that time may read slower than this machine runs
+regress: pair 2 again: busy: other programs kept 0.09 CPUs busy on average, 2.47 in the busiest window; busy in 1 of 127 windows (414.6-415.7 s)
+clocks: other programs kept 1.00 CPUs busy from 776.8 s to 777.8 s; measurements in that time may read slower than this machine runs
+regress: pair 2 again: busy: other programs kept 0.08 CPUs busy on average, 1.00 in the busiest window; busy in 1 of 126 windows (776.8-777.8 s)
+regress: pair 2 of 4 in 768.4 s
+clocks: other programs kept 1.04 CPUs busy from 1114.5 s to 1115.6 s; measurements in that time may read slower than this machine runs
+clocks: other programs kept 1.82 CPUs busy from 1237.7 s to 1238.7 s; measurements in that time may read slower than this machine runs
+regress: pair 3 again: busy: other programs kept 0.08 CPUs busy on average, 1.04 in the busiest window; busy in 1 of 127 windows (1114.5-1115.6 s); busy: other programs kept 0.09 CPUs busy on average, 1.82 in the busiest window; busy in 1 of 126 windows (1237.7-1238.7 s)
+clocks: other programs kept 1.19 CPUs busy from 1462.4 s to 1463.4 s; measurements in that time may read slower than this machine runs
+clocks: other programs kept 1.16 CPUs busy from 1489.5 s to 1490.5 s; measurements in that time may read slower than this machine runs
+clocks: other programs kept 1.19 CPUs busy from 1495.5 s to 1496.5 s; measurements in that time may read slower than this machine runs
+clocks: other programs kept 1.27 CPUs busy from 1496.5 s to 1497.5 s; measurements in that time may read slower than this machine runs
+clocks: other programs kept 1.58 CPUs busy from 1497.5 s to 1498.5 s; measurements in that time may read slower than this machine runs
+regress: pair 3 again: busy: other programs kept 0.19 CPUs busy on average, 1.58 in the busiest window; busy in 5 of 120 windows (1462.4-1463.4 s, 1489.5-1490.5 s, 1495.5-1496.5 s, 1496.5-1497.5 s, 1497.5-1498.5 s)
+clocks: other programs kept 1.31 CPUs busy from 1579.3 s to 1580.3 s; measurements in that time may read slower than this machine runs
+regress: pair 3 again: busy: other programs kept 0.08 CPUs busy on average, 1.31 in the busiest window; busy in 1 of 120 windows (1579.3-1580.3 s)
+regress: pair 3 of 4 in 1008.5 s
+regress: pair 4 of 4 in 256.3 s
 regress: old side: bench e5d040f430e4 clean; servil b11ce5e5f980 clean
-regress: new side: bench af9f5aaa329e clean; servil c35cea766592 clean
-  faster blake3-servil-mt|shared-os|Collection|git objects: -7.9% (the pairs' geometric mean; 4 pairs, from -8.9% to -7.2%: -7.8% -7.2% -8.9% -7.7%) [cycles -5.5%, instructions -5.5%]
-  faster blake3-servil-mt|shared-os|ContinuousKeyedMessages|64 B: -91.4% (the pairs' geometric mean; 4 pairs, from -93.8% to -90.1%: -90.1% -91.2% -90.1% -93.8%) [cycles -90.9%, instructions -38.1%]
-  faster blake3-servil-mt|shared-os|LentMessages|32 B: -8.4% (the pairs' geometric mean; 4 pairs, from -8.6% to -8.3%: -8.4% -8.6% -8.4% -8.3%) [cycles -8.4%, instructions -6.5%]
-  SLOWER blake3-servil-mt|solo|BriefIdleManyMessages|12: +36.2% (the pairs' geometric mean; 4 pairs, from +29.9% to +40.3%: +40.3% +34.8% +29.9% +40.1%) [cycles -4.0%, instructions +47.1%]
-  SLOWER blake3-servil-mt|solo|BriefIdleManyMessages|8: +20.6% (the pairs' geometric mean; 4 pairs, from +15.3% to +24.7%: +23.7% +18.9% +15.3% +24.7%) [cycles +9.3%, instructions -4.9%]
-  faster blake3-servil-mt|solo|ContinuousKeyedMessages|4 KiB: -9.9% (the pairs' geometric mean; 4 pairs, from -10.2% to -9.6%: -10.0% -10.2% -10.0% -9.6%) [cycles -13.3%, instructions +49.8%]
-  faster blake3-servil-mt|solo|ContinuousKeyedMessages|64 B: -92.9% (the pairs' geometric mean; 4 pairs, from -93.2% to -92.7%: -92.7% -92.8% -92.9% -93.2%) [cycles -93.1%, instructions -38.2%]
-  faster blake3-servil-mt|solo|IdleManyMessages|4: -45.4% (the pairs' geometric mean; 4 pairs, from -49.6% to -37.0%: -46.5% -49.6% -37.0% -47.8%) [cycles -32.3%, instructions -24.9%]
-  faster blake3-servil-mt|solo|IdleManyMessages|6: -18.4% (the pairs' geometric mean; 4 pairs, from -19.8% to -16.8%: -16.8% -19.8% -19.5% -17.4%) [cycles -11.0%, instructions -14.4%]
-  faster blake3-servil-mt|solo|LentMessages|32 B: -8.3% (the pairs' geometric mean; 4 pairs, from -8.4% to -8.0%: -8.4% -8.0% -8.4% -8.4%) [cycles -8.3%, instructions -6.5%]
-  faster blake3-servil-mt|solo|ManyMessages|3: -52.8% (the pairs' geometric mean; 4 pairs, from -57.0% to -45.4%: -51.3% -57.0% -56.5% -45.4%) [cycles -44.6%, instructions -10.7%]
-  faster blake3-servil-mt|solo|ManyMessages|4: -65.5% (the pairs' geometric mean; 4 pairs, from -70.0% to -61.0%: -66.0% -61.0% -70.0% -64.4%) [cycles -58.2%, instructions -24.9%]
-  faster blake3-servil-mt|solo|ManyMessages|6: -52.0% (the pairs' geometric mean; 4 pairs, from -54.5% to -49.5%: -54.5% -49.7% -54.2% -49.5%) [cycles -45.2%, instructions -14.4%]
-  faster blake3-servil-mt|solo|ManyMessages|8: -63.0% (the pairs' geometric mean; 4 pairs, from -65.0% to -60.7%: -65.0% -60.7% -64.8% -61.1%) [cycles -56.7%, instructions -4.9%]
-  SLOWER blake3-servil-st|solo|BriefIdleManyMessages|12: +37.7% (the pairs' geometric mean; 4 pairs, from +35.1% to +42.2%: +36.1% +42.2% +35.1% +37.6%) [cycles -3.9%, instructions +47.3%]
-  faster blake3-servil-st|solo|ContinuousMessages|32 B: -6.9% (the pairs' geometric mean; 4 pairs, from -7.4% to -6.2%: -7.2% -7.4% -6.2% -7.0%) [cycles -7.3%, instructions -6.2%]
-  faster blake3-servil-st|solo|IdleManyMessages|262144: -8.6% (the pairs' geometric mean; 4 pairs, from -10.3% to -6.4%: -8.3% -6.4% -10.3% -9.6%) [cycles -11.9%, instructions -3.4%]
-  faster blake3-servil-st|solo|IdleManyMessages|4: -43.0% (the pairs' geometric mean; 4 pairs, from -50.4% to -34.0%: -40.7% -50.4% -34.0% -45.7%) [cycles -28.3%, instructions -25.2%]
-  faster blake3-servil-st|solo|LentMessages|32 B: -6.9% (the pairs' geometric mean; 4 pairs, from -7.4% to -6.2%: -7.2% -7.4% -6.2% -7.0%) [cycles -7.3%, instructions -6.2%]
-  faster blake3-servil-st|solo|ManyMessages|3: -52.1% (the pairs' geometric mean; 4 pairs, from -55.8% to -48.6%: -55.8% -48.6% -52.5% -51.0%) [cycles -43.1%, instructions -10.3%]
-  faster blake3-servil-st|solo|ManyMessages|4: -66.7% (the pairs' geometric mean; 4 pairs, from -69.1% to -61.9%: -68.9% -61.9% -69.1% -66.4%) [cycles -59.1%, instructions -24.9%]
-  faster blake3-servil-st|solo|ManyMessages|6: -53.7% (the pairs' geometric mean; 4 pairs, from -58.8% to -49.1%: -58.8% -49.1% -55.3% -50.8%) [cycles -46.4%, instructions -14.4%]
-  faster blake3-servil-st|solo|ManyMessages|8: -62.9% (the pairs' geometric mean; 4 pairs, from -64.7% to -61.1%: -63.6% -62.2% -64.7% -61.1%) [cycles -56.9%, instructions -4.9%]
-regress: REGRESSION: 3 cells slower
-regress: pipeline lifecycle (4096 rooms, 4 pairs): wall 9.01 -> 5.27 ms; peak RSS 6.5 -> 6.6 MiB (level)
+regress: new side: bench af9f5aaa329e clean; servil 77d512d33316 clean
+  faster blake3-servil-mt|shared-os|ContinuousKeyedMessages|64 B: -93.4% (the pairs' geometric mean; 4 pairs, from -94.1% to -92.1%: -92.1% -93.3% -94.1% -94.0%) [cycles -91.6%, instructions -48.9%]
+  faster blake3-servil-mt|shared-os|LentMessages|32 B: -8.3% (the pairs' geometric mean; 4 pairs, from -8.4% to -8.3%: -8.3% -8.3% -8.4% -8.3%) [cycles -8.3%, instructions -6.5%]
+  SLOWER blake3-servil-mt|solo|BriefIdleManyMessages|12: +34.4% (the pairs' geometric mean; 4 pairs, from +30.4% to +38.6%: +34.6% +38.6% +30.4% +34.2%) [cycles -4.4%, instructions +47.1%]
+  SLOWER blake3-servil-mt|solo|BriefIdleManyMessages|8: +16.0% (the pairs' geometric mean; 4 pairs, from +12.8% to +20.2%: +16.4% +20.2% +14.6% +12.8%) [cycles +8.0%, instructions -4.9%]
+  faster blake3-servil-mt|solo|ContinuousBatches|64: -7.2% (the pairs' geometric mean; 4 pairs, from -9.2% to -5.6%: -7.6% -6.4% -5.6% -9.2%) [cycles -5.4%, instructions -13.6%]
+  faster blake3-servil-mt|solo|ContinuousKeyedMessages|64 B: -92.7% (the pairs' geometric mean; 4 pairs, from -93.5% to -92.4%: -92.5% -92.4% -92.5% -93.5%) [cycles -93.0%, instructions -36.7%]
+  faster blake3-servil-mt|solo|LentMessages|32 B: -8.5% (the pairs' geometric mean; 4 pairs, from -9.1% to -8.2%: -9.1% -8.2% -8.4% -8.3%) [cycles -8.5%, instructions -6.5%]
+  faster blake3-servil-mt|solo|ManyMessages|3: -49.1% (the pairs' geometric mean; 4 pairs, from -51.1% to -47.5%: -48.4% -47.5% -49.5% -51.1%) [cycles -41.6%, instructions -9.8%]
+  faster blake3-servil-mt|solo|ManyMessages|4: -65.2% (the pairs' geometric mean; 4 pairs, from -66.9% to -61.1%: -66.2% -61.1% -66.9% -66.3%) [cycles -58.0%, instructions -24.9%]
+  faster blake3-servil-mt|solo|ManyMessages|6: -51.4% (the pairs' geometric mean; 4 pairs, from -52.7% to -48.7%: -52.7% -52.3% -51.7% -48.7%) [cycles -44.7%, instructions -14.4%]
+  faster blake3-servil-mt|solo|ManyMessages|8: -62.8% (the pairs' geometric mean; 4 pairs, from -63.8% to -61.4%: -63.1% -63.8% -61.4% -62.9%) [cycles -57.1%, instructions -4.9%]
+  SLOWER blake3-servil-st|solo|BriefIdleManyMessages|12: +37.2% (the pairs' geometric mean; 4 pairs, from +33.0% to +40.7%: +33.0% +39.7% +35.7% +40.7%) [cycles -3.9%, instructions +47.3%]
+  SLOWER blake3-servil-st|solo|BriefIdleManyMessages|8: +20.8% (the pairs' geometric mean; 4 pairs, from +16.7% to +24.3%: +16.7% +24.3% +18.6% +23.7%) [cycles +9.4%, instructions -4.9%]
+  faster blake3-servil-st|solo|ContinuousMessages|32 B: -7.0% (the pairs' geometric mean; 4 pairs, from -7.4% to -6.5%: -7.4% -7.0% -6.5% -7.3%) [cycles -7.2%, instructions -6.2%]
+  faster blake3-servil-st|solo|LentMessages|32 B: -7.0% (the pairs' geometric mean; 4 pairs, from -7.4% to -6.5%: -7.4% -7.0% -6.5% -7.3%) [cycles -7.2%, instructions -6.2%]
+  faster blake3-servil-st|solo|ManyMessages|3: -53.2% (the pairs' geometric mean; 4 pairs, from -59.6% to -50.3%: -50.9% -51.3% -50.3% -59.6%) [cycles -45.1%, instructions -10.9%]
+  faster blake3-servil-st|solo|ManyMessages|4: -66.8% (the pairs' geometric mean; 4 pairs, from -70.5% to -63.9%: -70.5% -63.9% -65.8% -66.7%) [cycles -59.6%, instructions -24.9%]
+  faster blake3-servil-st|solo|ManyMessages|6: -51.9% (the pairs' geometric mean; 4 pairs, from -53.2% to -49.9%: -51.3% -53.0% -49.9% -53.2%) [cycles -45.4%, instructions -14.4%]
+  faster blake3-servil-st|solo|ManyMessages|8: -63.7% (the pairs' geometric mean; 4 pairs, from -66.3% to -60.8%: -66.3% -60.8% -65.5% -61.7%) [cycles -57.7%, instructions -5.7%]
+regress: REGRESSION: 4 cells slower
+regress: pipeline lifecycle (4096 rooms, 4 pairs): wall 4.30 -> 4.76 ms; peak RSS 6.6 -> 6.6 MiB (level)
 regress: power during the check: mains power
