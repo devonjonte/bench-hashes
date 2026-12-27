@@ -71,6 +71,28 @@ fn file(headers: &[String], rows: &[SampleRow]) -> String {
     out.join("\n") + "\n"
 }
 
+/// Ensure a side's headers carry a `# blake3-servil version:` line (synthesizing
+/// it from `# source blake3-servil-st:` for older benches that predated it).
+fn ensure_servil_version(headers: &mut Vec<String>) {
+    if !headers
+        .iter()
+        .any(|h| h.starts_with("# blake3-servil version: "))
+    {
+        let version = headers
+            .iter()
+            .find_map(|h| h.strip_prefix("# source blake3-servil-st: blake3-servil "))
+            .and_then(|s| s.split([' ', ';']).next());
+        if let Some(version) = version {
+            headers.push(format!("# blake3-servil version: {version}"));
+        }
+    }
+}
+
+/// Whether a header line names BLAKE3-Servil's own version or source provenance.
+fn is_servil_header(line: &str) -> bool {
+    line.starts_with("# blake3-servil version: ") || line.starts_with("# source blake3-servil")
+}
+
 /// The two samples files: the release before's, and this run's.
 pub fn merge(
     full: &Path,
@@ -106,24 +128,26 @@ pub fn merge(
         "# beside: BLAKE3-Servil's rows are a check's {} paired runs joined; the other contenders' are a full run's",
         old.len()
     );
-    let mut headers = full.raw_headers.clone();
+    // Keep the full run's headers for the other contenders, but carry the check's
+    // new side for BLAKE3-Servil's own version and source lines (the full run may
+    // come from the release before).
+    let mut headers: Vec<String> = full
+        .raw_headers
+        .iter()
+        .filter(|h| !is_servil_header(h))
+        .cloned()
+        .collect();
+    headers.extend(
+        new[0]
+            .raw_headers
+            .iter()
+            .filter(|h| is_servil_header(h))
+            .cloned(),
+    );
+    ensure_servil_version(&mut headers);
     headers.push(note.clone());
     let mut old_headers = old[0].raw_headers.clone();
-    // A bench from before the `blake3-servil version` line names the
-    // library on its source line alone ("blake3-servil VERSION ..."): the
-    // release before is named by that version.
-    if !old_headers
-        .iter()
-        .any(|h| h.starts_with("# blake3-servil version: "))
-    {
-        let version = old_headers
-            .iter()
-            .find_map(|h| h.strip_prefix("# source blake3-servil-st: blake3-servil "))
-            .and_then(|s| s.split([' ', ';']).next());
-        if let Some(version) = version {
-            old_headers.push(format!("# blake3-servil version: {version}"));
-        }
-    }
+    ensure_servil_version(&mut old_headers);
     old_headers.push(note);
     (file(&old_headers, &before), file(&headers, &now))
 }
@@ -344,6 +368,27 @@ mod tests {
             versions(&merge(&full, &old, &new, &[]).0),
             ["# blake3-servil version: 0.9.0+dev.abc"],
             "its own line, once"
+        );
+        // The new side carries its own BLAKE3-Servil version and source lines even
+        // when the full run used for other contenders is from an earlier release.
+        let full_v20 = with(
+            "full-v20.tsv",
+            "# blake3-servil version: 0.20.0+old\n# source blake3-servil-st: blake3-servil; commit b11ce5e5",
+        );
+        let new_v21 = [with(
+            "run-002-new-v21.tsv",
+            "# blake3-servil version: 0.21.0+new\n# source blake3-servil-st: blake3-servil; commit 77d512d3",
+        )];
+        let (_, now_v21) = merge(&full_v20, &old, &new_v21, &[]);
+        assert_eq!(
+            versions(&now_v21),
+            ["# blake3-servil version: 0.21.0+new"],
+            "new side takes BLAKE3-Servil version from check's new runs, not the full run"
+        );
+        assert!(
+            now_v21.contains("# source blake3-servil-st: blake3-servil; commit 77d512d3")
+                && !now_v21.contains("b11ce5e5"),
+            "new side replaces full run's stale blake3-servil source header"
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
