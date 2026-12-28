@@ -21,11 +21,35 @@ use crate::*;
 pub(crate) const COMPARE_Q_PERMILLE: u64 = 50;
 
 pub(crate) fn compare_command(arguments: &[String]) {
-    let usage = "usage: bench-hashes compare [--markdown] OLD.tsv... -- NEW.tsv... (one new run for each old run, in the order they ran)";
+    let usage = "usage: bench-hashes compare [--markdown] [--variance-prior FILE] OLD.tsv... -- NEW.tsv... (one new run for each old run, in the order they ran)";
     // --markdown: the cells as a Markdown table, for a post or a record, so
     // that no figure in one is typed by hand.
-    let markdown = arguments.first().is_some_and(|a| a == "--markdown");
-    let arguments = &arguments[usize::from(markdown)..];
+    let mut arguments = arguments;
+    let mut markdown = false;
+    let mut prior_path: Option<std::path::PathBuf> = None;
+    while let Some(arg) = arguments
+        .first()
+        .filter(|a| a.starts_with("--") && *a != "--")
+    {
+        match arg.as_str() {
+            "--markdown" => {
+                markdown = true;
+                arguments = &arguments[1..];
+            }
+            "--variance-prior" => {
+                assert!(
+                    arguments.len() > 1,
+                    "--variance-prior needs a path\n{usage}"
+                );
+                prior_path = Some(std::path::PathBuf::from(&arguments[1]));
+                arguments = &arguments[2..];
+            }
+            other => panic!("unknown option {other}\n{usage}"),
+        }
+    }
+    let prior = prior_path
+        .as_deref()
+        .map(crate::prior::VariancePriorFile::read);
     let split = arguments
         .iter()
         .position(|argument| argument == "--")
@@ -41,6 +65,12 @@ pub(crate) fn compare_command(arguments: &[String]) {
     let (mut old_builds, mut new_builds) = (Vec::new(), Vec::new());
     let means = |path: &String, builds: &mut Vec<String>| {
         let file = read_samples(path);
+        if let (Some(prior), Some(pp)) = (prior.as_ref(), prior_path.as_deref()) {
+            let cpu = crate::prior::header_cpu_type(&file).unwrap_or_else(|| {
+                panic!("{path}: missing `# cpu type:` header for --variance-prior")
+            });
+            prior.verify_cpu(cpu, pp);
+        }
         let build = file_provenance(&file);
         if !builds.contains(&build) {
             builds.push(build);
@@ -108,7 +138,11 @@ pub(crate) fn compare_command(arguments: &[String]) {
     // Only cells every pair measured.
     order.retain(|key| cells[key].wall.len() == old.len());
     let tested: Vec<Pairs> = order.iter().map(|key| cells[key].wall.clone()).collect();
-    let (judged, _) = judge_once(&tested);
+    let priors: Vec<Option<clocks::summary::VariancePrior>> = match &prior {
+        Some(p) => p.lookup_for(&order),
+        None => vec![None; order.len()],
+    };
+    let (judged, _) = judge_once_with_priors(&tested, &priors);
     let times = |permille: u64| format!("x{}.{:03}", permille / 1000, permille % 1000);
     if markdown {
         println!("| cell | old ns/unit | new ns/unit | new/old | verdict | pairs faster | CPU time | energy | cycles | instructions | cache misses |");
@@ -185,22 +219,39 @@ pub(crate) fn compare_command(arguments: &[String]) {
 /// family the false discovery rate is controlled over counts it once
 /// (bench-hashes #98, Devon Jonte). Returns each row's judgment and the
 /// first row holding its measurement.
+#[cfg(test)]
 pub(crate) fn judge_once(
     tested: &[Vec<(u128, u128)>],
 ) -> (Vec<clocks::summary::Judgment>, Vec<usize>) {
+    let none = vec![None; tested.len()];
+    judge_once_with_priors(tested, &none)
+}
+
+pub(crate) fn judge_once_with_priors(
+    tested: &[Vec<(u128, u128)>],
+    priors: &[Option<clocks::summary::VariancePrior>],
+) -> (Vec<clocks::summary::Judgment>, Vec<usize>) {
+    assert_eq!(tested.len(), priors.len(), "one optional prior per cell");
     let mut first: std::collections::BTreeMap<&Vec<(u128, u128)>, usize> = Default::default();
     let mut unique: Vec<Vec<(u128, u128)>> = Vec::new();
+    let mut unique_priors: Vec<Option<clocks::summary::VariancePrior>> = Vec::new();
     let mut of = Vec::new();
     let mut held = Vec::new();
     for (i, pairs) in tested.iter().enumerate() {
         let k = *first.entry(pairs).or_insert_with(|| {
             unique.push(pairs.clone());
+            unique_priors.push(priors[i]);
             held.push(i);
             unique.len() - 1
         });
         of.push(k);
     }
-    let judged = clocks::summary::discoveries(&unique, COMPARE_Q_PERMILLE, REGRESS_MARGIN_PERMILLE);
+    let judged = clocks::summary::discoveries_with_priors(
+        &unique,
+        &unique_priors,
+        COMPARE_Q_PERMILLE,
+        REGRESS_MARGIN_PERMILLE,
+    );
     (
         of.iter().map(|&k| judged[k]).collect(),
         of.iter().map(|&k| held[k]).collect(),
@@ -679,10 +730,11 @@ pub(crate) fn judged_line(word: &str, key: &str, ratio_permille: u64, pairs: &[u
 }
 
 pub(crate) fn regress_command(arguments: &[String]) -> i32 {
-    let usage = "usage: bench-hashes regress [--contenders A,B [--points P,Q] | --cells KEY|P;...] [--judge CELL;CELL] [--pairs N] [--rounds K] [--keep DIR] [--unpinned] OLD_EXE... -- NEW_EXE... (pair i runs the i-th of each, round robin; bench-hashes check builds the sides and runs the cells its caller names; each pair's runs take their samples after a gap on one CPU, pairs alternating core parity, unless --unpinned)";
+    let usage = "usage: bench-hashes regress [--contenders A,B [--points P,Q] | --cells KEY|P;...] [--judge CELL;CELL] [--pairs N] [--rounds K] [--keep DIR] [--variance-prior FILE] [--unpinned] OLD_EXE... -- NEW_EXE... (pair i runs the i-th of each, round robin; bench-hashes check builds the sides and runs the cells its caller names; each pair's runs take their samples after a gap on one CPU, pairs alternating core parity, unless --unpinned)";
     let mut arguments = arguments;
     let (mut contenders, mut points, mut cells, mut pairs, mut chosen_rounds, mut keep) =
         (None, None, None, REGRESS_PAIRS, None, None);
+    let mut prior_path: Option<std::path::PathBuf> = None;
     let mut only: Option<Vec<String>> = None;
     let mut unpinned = false;
     while let Some(name) = arguments
@@ -710,11 +762,15 @@ pub(crate) fn regress_command(arguments: &[String]) -> i32 {
             "--pairs" => pairs = count(),
             "--rounds" => chosen_rounds = Some(count()),
             "--keep" => keep = Some(std::path::PathBuf::from(&value)),
+            "--variance-prior" => prior_path = Some(std::path::PathBuf::from(&value)),
             "--judge" => only = Some(value.split(';').map(str::to_string).collect()),
             _ => panic!("unknown option {name}\n{usage}"),
         }
         arguments = &arguments[2..];
     }
+    let prior = prior_path
+        .as_deref()
+        .map(crate::prior::VariancePriorFile::read);
     assert!(
         pairs >= 3,
         "--pairs: the rule needs at least three pairs\n{usage}"
@@ -860,6 +916,12 @@ pub(crate) fn regress_command(arguments: &[String]) -> i32 {
             .map(|dir| dir.join(format!("run-{run_index:03}-{side}.tsv")));
         let side_sizes = if side == "old" { &old_sizes } else { &sizes };
         let (file, load) = regress_run(exe, side, rounds, &scope, side_sizes, kept.as_deref(), pin);
+        if let (Some(prior), Some(pp)) = (prior.as_ref(), prior_path.as_deref()) {
+            let cpu = crate::prior::header_cpu_type(&file).unwrap_or_else(|| {
+                panic!("{exe}: missing `# cpu type:` header for --variance-prior")
+            });
+            prior.verify_cpu(cpu, pp);
+        }
         let builds = if side == "old" {
             &mut old_builds
         } else {
@@ -989,7 +1051,25 @@ pub(crate) fn regress_command(arguments: &[String]) -> i32 {
         );
     }
     let tested: Vec<Vec<(u128, u128)>> = judged.iter().map(|k| pairs_means[*k].clone()).collect();
-    let (judgments, measurement) = judge_once(&tested);
+    let judged_keys: Vec<String> = judged.iter().map(|k| (*k).clone()).collect();
+    let priors: Vec<Option<clocks::summary::VariancePrior>> = match &prior {
+        Some(p) => p.lookup_for(&judged_keys),
+        None => vec![None; judged_keys.len()],
+    };
+    if let Some(pp) = prior_path.as_deref() {
+        let active = priors
+            .iter()
+            .filter(|p| p.is_some_and(|v| v.df >= clocks::summary::PRIOR_MIN_DF))
+            .count();
+        eprintln!(
+            "regress: variance prior {} active on {active} of {} judged cells (df >= {}, capped at {})",
+            pp.display(),
+            judged_keys.len(),
+            clocks::summary::PRIOR_MIN_DF,
+            clocks::summary::PRIOR_MAX_DF
+        );
+    }
+    let (judgments, measurement) = judge_once_with_priors(&tested, &priors);
     let mut slower = 0;
     // The level cells a second stage may take: those whose instructions
     // moved beyond their margin (the code's doing), by their place among

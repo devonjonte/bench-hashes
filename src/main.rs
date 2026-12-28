@@ -1,3 +1,4 @@
+mod prior;
 mod regress;
 mod samples;
 use regress::*;
@@ -2754,6 +2755,9 @@ cell sampled in a share of them.
                                    run's, from a check's runs (src/beside.rs)
   bench-hashes b3sum ...           time b3sum builds on files (README.md)
   bench-hashes crowd               many programs at once, one a CPU (README.md)
+  bench-hashes prior [--out FILE] DIR...
+                                   pool historical between-layout log-ratio
+                                   variance from archived paired runs on one CPU
   bench-hashes quiet [--wait]      whether the machine is quiet: ten seconds with
                                    no window busy, the gate check and regress
                                    apply (exit 0, else 2 with the reason); with
@@ -3498,6 +3502,9 @@ fn main() {
     }
     if arguments.first().map(String::as_str) == Some("crowd") {
         return crowd::command(&arguments[1..]);
+    }
+    if arguments.first().map(String::as_str) == Some("prior") {
+        return prior::command(&arguments[1..]);
     }
     if arguments.first().map(String::as_str) == Some("quiet") {
         return quiet(&arguments[1..]);

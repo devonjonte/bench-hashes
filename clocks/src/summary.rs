@@ -108,6 +108,23 @@ pub fn geometric_mean_permille(pairs: &[(u128, u128)]) -> u64 {
     (mean_log_ratio(pairs).exp() * 1000.0).round() as u64
 }
 
+/// Pooled historical between-layout log-ratio variance for one cell,
+/// estimated from earlier paired runs on the same machine (`df` degrees of
+/// freedom, pooled unbiased variance `log_var = sum((d - mean)^2) / df`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VariancePrior {
+    pub log_var: f64,
+    pub df: usize,
+}
+
+/// Minimum pooled historical degrees of freedom required before moderating
+/// a cell's variance (prevents noisy 1-run priors from perturbing verdicts).
+pub const PRIOR_MIN_DF: usize = 6;
+
+/// Upper cap on historical prior degrees of freedom so heavy-tailed layout
+/// residuals cannot over-concentrate the Student-t tail.
+pub const PRIOR_MAX_DF: usize = 20;
+
 /// Which cells of a comparison changed, every cell judged at once: for each
 /// cell, its pairs' means (old, new; fixed point, as [`mean`] gives them),
 /// a paired t-test on log(new / old); the cells whose p-values pass the
@@ -126,24 +143,63 @@ pub fn geometric_mean_permille(pairs: &[(u128, u128)]) -> u64 {
 /// Requires at least 3 pairs per cell, every cell the same count, and
 /// every mean positive.
 pub fn discoveries(cells: &[Vec<(u128, u128)>], q_permille: u64, margin_permille: u64) -> Vec<Judgment> {
+    let none = vec![None; cells.len()];
+    discoveries_with_priors(cells, &none, q_permille, margin_permille)
+}
+
+/// As [`discoveries`], with optional per-cell historical variance priors from
+/// earlier paired runs on the same machine.
+///
+/// When `priors[i]` supplies at least [`PRIOR_MIN_DF`] degrees of freedom, the
+/// cell uses a conservative Empirical-Bayes moderated paired t-test:
+///
+/// - `d0 = prior.df.min(PRIOR_MAX_DF)`
+/// - When `prior.log_var > 0.0 && prior.log_var >= s^2`:
+///   `s_eff^2 = (d0 * prior.log_var + d * s^2) / (d0 + d)` (`>= s^2`) with `df = d0 + d`
+/// - When today's run is noisier than history (`s^2 > prior.log_var`) or
+///   `prior.log_var == 0.0`: falls back strictly to unmoderated `(s^2, d)`.
+///
+/// Borrowing historical `d0` degrees of freedom only when `prior.log_var >= s^2`
+/// ensures observed variance is never shrunk downward AND a noisy or heavy-tailed
+/// A/A day never receives anti-conservative extra degrees of freedom, while still
+/// lifting stable cells off the `df = 3` cliff (`|t| ~= 29.3` at 4 pairs across
+/// 575 cells). When `priors[i]` is `None` or has `df < PRIOR_MIN_DF`, cell `i`
+/// uses the exact unmoderated `df = n - 1` test.
+pub fn discoveries_with_priors(cells: &[Vec<(u128, u128)>], priors: &[Option<VariancePrior>], q_permille: u64, margin_permille: u64) -> Vec<Judgment> {
+    assert_eq!(priors.len(), cells.len(), "one optional variance prior per cell");
     let pairs = cells.first().map_or(0, Vec::len);
     assert!(pairs >= 3 && cells.iter().all(|c| c.len() == pairs), "every cell has the same count of pairs, at least 3");
     // (p-value, geometric mean ratio) per cell.
     let tested: Vec<(f64, f64)> = cells
         .iter()
-        .map(|c| {
+        .zip(priors)
+        .map(|(c, prior)| {
             let mu = mean_log_ratio(c);
             let d: Vec<f64> = c.iter().map(|&(old, new)| (new as f64).ln() - (old as f64).ln()).collect();
             let n = d.len() as f64;
-            let var = d.iter().map(|x| (x - mu) * (x - mu)).sum::<f64>() / (n - 1.0);
-            let p = if var == 0.0 {
+            let df_obs = n - 1.0;
+            let var = d.iter().map(|x| (x - mu) * (x - mu)).sum::<f64>() / df_obs;
+            let (eff_var, eff_df) = match *prior {
+                Some(p) if p.df >= PRIOR_MIN_DF => {
+                    assert!(p.log_var.is_finite() && p.log_var >= 0.0, "variance prior must be finite and non-negative");
+                    if p.log_var > 0.0 && p.log_var >= var {
+                        let d0 = p.df.min(PRIOR_MAX_DF) as f64;
+                        let s_mod = (d0 * p.log_var + df_obs * var) / (d0 + df_obs);
+                        (s_mod, d0 + df_obs)
+                    } else {
+                        (var, df_obs)
+                    }
+                }
+                _ => (var, df_obs),
+            };
+            let p = if eff_var == 0.0 {
                 if mu == 0.0 {
                     1.0
                 } else {
                     0.0
                 }
             } else {
-                t_two_sided(mu / (var / n).sqrt(), n - 1.0)
+                t_two_sided(mu / (eff_var / n).sqrt(), eff_df)
             };
             (p, mu.exp())
         })
@@ -418,5 +474,52 @@ mod tests {
         let judged = discoveries(&cells, 50, 30);
         assert!(judged[0].ratio_permille > judged[1].ratio_permille);
         assert_eq!(judged.iter().map(|j| j.rank).collect::<Vec<_>>(), [1, 0, 2]);
+    }
+
+    #[test]
+    fn conservative_moderated_t_lifts_df3_cliff_without_shrinking_observed_variance() {
+        let pairs = |ratios: &[u128]| ratios.iter().map(|&r| (1000u128 << 63, r << 63)).collect::<Vec<_>>();
+        // 500 level cells + 1 lone cell +20% slower across 4 pairs with ~5.5% SD (t ~= 6.5).
+        // Under unmoderated df = 3, BH across 501 cells needs |t| > 28, so it reads Level.
+        // With a matching historical variance prior (df = 20 -> eff_df = 23), it is caught as Slower.
+        let mut cells = vec![pairs(&[1010, 990, 1005, 995]); 500];
+        let target = pairs(&[1130, 1180, 1220, 1275]);
+        cells.push(target);
+        assert_eq!(discoveries(&cells, 50, 50)[500].verdict, Verdict::Level);
+
+        // Prior below PRIOR_MIN_DF falls back identically to unmoderated df = 3.
+        let mut thin_priors = vec![None; 501];
+        thin_priors[500] = Some(VariancePrior { log_var: 0.055 * 0.055, df: PRIOR_MIN_DF - 1 });
+        assert_eq!(discoveries_with_priors(&cells, &thin_priors, 50, 50), discoveries(&cells, 50, 50));
+
+        // Prior with df = 20 lifts df = 3 -> 23 and catches the lone +20% cell.
+        let mut priors = vec![None; 501];
+        priors[500] = Some(VariancePrior { log_var: 0.055 * 0.055, df: 20 });
+        let moderated = discoveries_with_priors(&cells, &priors, 50, 50);
+        assert_eq!(moderated[500].verdict, Verdict::Slower);
+        assert!(moderated[..500].iter().all(|j| j.verdict == Verdict::Level));
+
+        // Cap at PRIOR_MAX_DF: df = 20 and df = 10_000 produce identical judgments.
+        let mut huge_df = priors.clone();
+        huge_df[500] = Some(VariancePrior { log_var: 0.055 * 0.055, df: 10_000 });
+        assert_eq!(discoveries_with_priors(&cells, &huge_df, 50, 50), moderated);
+
+        // Conservative noisy-day guard: an A/A cell whose observed variance exceeds the historical
+        // prior (`var > prior.log_var`, here mean ~+10.4%, observed SD ~4.4%, t ~= 4.58 at n = 4)
+        // stays Level under df = 3 (p ~= 0.0195 > BH threshold 0.05/11 = 0.00455). Both pure limma
+        // (shrinking var toward 0.01^2) AND an anti-conservative `(var, d0 + df_obs)` rule
+        // (evaluating t = 4.58 against T_23 -> p ~= 0.00013 < 0.00455) would falsely flag Slower.
+        let mut noisy_aa = vec![pairs(&[1010, 990, 1005, 995]); 10];
+        noisy_aa.push(pairs(&[1045, 1085, 1125, 1165]));
+        assert_eq!(discoveries(&noisy_aa, 50, 50)[10].verdict, Verdict::Level);
+        for prior_var in [0.01 * 0.01, 0.0] {
+            let mut tiny_priors = vec![None; 11];
+            tiny_priors[10] = Some(VariancePrior { log_var: prior_var, df: 20 });
+            assert_eq!(
+                discoveries_with_priors(&noisy_aa, &tiny_priors, 50, 50)[10].verdict,
+                Verdict::Level,
+                "noisy-day observation (var > prior={prior_var}) must keep df = 3 and remain Level"
+            );
+        }
     }
 }

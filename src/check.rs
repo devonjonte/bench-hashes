@@ -140,7 +140,7 @@ fn unchanged_inputs(library_changed: bool, old_bench: Option<&str>) -> bool {
     !library_changed && old_bench.is_none()
 }
 
-const CHECK_USAGE: &str = "usage: bench-hashes check --fork DIR [--against REV] [--new REV] [--old-bench REV] [--points POINTS | --probe POINTS_OR_CELLS | --cells all|CELLS] [--contenders KEYS] [--layouts N] [--keep DIR] [--when-quiet] [--unpinned]";
+const CHECK_USAGE: &str = "usage: bench-hashes check --fork DIR [--against REV] [--new REV] [--old-bench REV] [--points POINTS | --probe POINTS_OR_CELLS | --cells all|CELLS] [--contenders KEYS] [--layouts N] [--keep DIR] [--variance-prior FILE] [--when-quiet] [--unpinned]";
 
 #[derive(Debug, PartialEq, Eq)]
 enum CheckScope {
@@ -161,6 +161,7 @@ struct CheckOptions {
     only: Option<Vec<&'static str>>,
     layouts_a_side: usize,
     keep: Option<PathBuf>,
+    variance_prior: Option<PathBuf>,
     when_quiet: bool,
     unpinned: bool,
 }
@@ -174,6 +175,7 @@ fn parse_check_args(arguments: &[String]) -> CheckOptions {
     let mut layouts_a_side = LAYOUTS;
     let mut layouts_explicit = false;
     let mut keep = None::<PathBuf>;
+    let mut variance_prior = None::<PathBuf>;
     let mut when_quiet = false;
     let mut unpinned = false;
     let mut only = None::<Vec<&'static str>>;
@@ -237,6 +239,12 @@ fn parse_check_args(arguments: &[String]) -> CheckOptions {
                         panic!("--keep needs a directory\n{usage}")
                     })))
             }
+            "--variance-prior" => {
+                variance_prior =
+                    Some(PathBuf::from(it.next().unwrap_or_else(|| {
+                        panic!("--variance-prior needs a file\n{usage}")
+                    })))
+            }
             "--when-quiet" => when_quiet = true,
             "--unpinned" => unpinned = true,
             "--new" => {
@@ -292,6 +300,7 @@ fn parse_check_args(arguments: &[String]) -> CheckOptions {
         only,
         layouts_a_side,
         keep,
+        variance_prior,
         when_quiet,
         unpinned,
     }
@@ -309,9 +318,17 @@ pub fn command(arguments: &[String]) -> i32 {
         only,
         layouts_a_side,
         keep,
+        variance_prior,
         when_quiet,
         unpinned,
     } = parse_check_args(arguments);
+    let variance_prior = variance_prior.map(|p| {
+        // Validate readability and canonicalize before `run_regress` runs with `current_dir(bench)`.
+        let abs = canonicalize_path(&p)
+            .unwrap_or_else(|e| panic!("--variance-prior {}: {e}", p.display()));
+        let _ = crate::prior::VariancePriorFile::read(&abs);
+        abs
+    });
     if let Some(keep) = &keep {
         crate::prepare_keep_dir(keep);
     }
@@ -577,6 +594,9 @@ pub fn command(arguments: &[String]) -> i32 {
     if let Some(keep) = &keep {
         regress.extend(["--keep".to_string(), keep.display().to_string()]);
     }
+    if let Some(vp) = &variance_prior {
+        regress.extend(["--variance-prior".to_string(), vp.display().to_string()]);
+    }
     regress.extend(pinning.iter().cloned());
     regress.extend(olds);
     regress.push("--".into());
@@ -631,6 +651,9 @@ pub fn command(arguments: &[String]) -> i32 {
             "--keep".to_string(),
             keep.join("second").display().to_string(),
         ]);
+    }
+    if let Some(vp) = &variance_prior {
+        second.extend(["--variance-prior".to_string(), vp.display().to_string()]);
     }
     second.extend(pinning);
     second.extend(olds);
@@ -2967,9 +2990,18 @@ mod tests {
             super::CheckScope::Cells("blake3-servil-mt|continuous 64 B".into())
         );
 
-        let all_gate = super::parse_check_args(&args(&["--cells", "all"]));
+        let all_gate = super::parse_check_args(&args(&[
+            "--cells",
+            "all",
+            "--variance-prior",
+            "prior-9700x.tsv",
+        ]));
         assert_eq!(all_gate.scope, super::CheckScope::All);
         assert_eq!(all_gate.layouts_a_side, super::LAYOUTS);
+        assert_eq!(
+            all_gate.variance_prior,
+            Some(std::path::PathBuf::from("prior-9700x.tsv"))
+        );
 
         // Combining `--contenders` with cell-scoped `--cells` or `--probe` fails stop.
         assert!(std::panic::catch_unwind(|| {
