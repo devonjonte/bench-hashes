@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>How fast BLAKE3-Servil runs, beside other hashes</title>
+<style>
+body { font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; color: #111827; margin: 24px; background: #fdfdfc; }
+h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 17px; margin: 34px 0 6px; }
+.sub { color: #6b7280; margin: 0 0 14px; max-width: 980px; }
+.about { color: #6b7280; font-size: 12px; margin: 0 0 2px; }
+.run { color: #374151; font-size: 14px; line-height: 1.45; margin: 0 0 8px; }
+.run summary { cursor: pointer; width: fit-content; max-width: 100%; color: #6b7280; font-size: 12px; }
+.run dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 8px 0 12px 14px; max-width: 980px; }
+.run dt { color: #4b5563; }
+.run dd { margin: 0; overflow-wrap: anywhere; }
+.run a { color: #4c1d95; }
+@media (max-width: 600px) { .run dl { grid-template-columns: minmax(0, 1fr); gap: 2px; } .run dd { margin-bottom: 8px; } }
+.legend { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 6px; }
+.legend button { font: 12px inherit; border: 1px solid #d1d5db; background: #fff; border-radius: 12px; padding: 3px 10px 3px 8px; cursor: pointer; }
+.legend button::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; background: var(--c); vertical-align: -1px; }
+.legend button.off { opacity: .35; }
+.legend button.beside::before { display: none; } .legend button.beside svg { vertical-align: 0; }
+/* What the lines measure: wall-clock time, CPU time, energy; any or all. */
+/* The panel and each section's names stay in view while the page scrolls:
+   the panel at the top, the names of the section on screen just under it. */
+.measures { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 8px; font-size: 12px; color: #6b7280;
+  position: sticky; top: 0; z-index: 8; background: #fdfdfc; padding: 6px 0; }
+.legend { position: sticky; top: var(--bar, 38px); z-index: 8; background: #fdfdfc; padding: 4px 0 6px; }
+.measures button { font: 12px inherit; border: 1px solid #c4b5fd; background: #f5f3ff; color: #4c1d95; border-radius: 12px; padding: 3px 10px 3px 8px; cursor: pointer; }
+.measures button svg { vertical-align: 0; margin-right: 5px; }
+/* The view's switch stands upright: its knob up, higher lines are better
+   (a rate); down, lower lines are better (a cost). Its label says so. */
+.measures .switch { display: inline-flex; align-items: center; gap: 6px; background: none; border: none; padding: 0 4px; cursor: pointer; color: #4c1d95; font-weight: 600; }
+.measures .switch .track { width: 18px; height: 32px; border-radius: 9px; background: #c4b5fd; position: relative; }
+.measures .switch .knob { position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: top .15s; }
+.measures .switch.on .knob { top: 16px; }
+.measures .switch .dir { white-space: nowrap; } .measures .switch .scale { font-weight: 400; color: #6b7280; white-space: nowrap; }
+.measures button.off { background: #fff; border-color: #d1d5db; color: #6b7280; opacity: .6; }
+.measures button:disabled { cursor: not-allowed; opacity: .4; }
+#tip .was { color: #9ca3af; }
+.layer { font-size: 13px; color: #374151; display: flex; align-items: center; gap: 6px; margin: 14px 0 4px; cursor: help; user-select: none; width: max-content; padding: 2px 6px; border-radius: 6px; position: relative; }
+.layer:hover, .layer.show { background: #ede9fe; }
+.grid { position: relative; display: grid; grid-template-columns: 170px 38px repeat(var(--cols), 210px); gap: 6px; width: max-content; }
+.grid > .gap { visibility: hidden; }
+.axis-cell { position: relative; }
+.h { font-size: 12px; color: #4b5563; text-align: center; padding: 4px; border-radius: 6px; cursor: help; user-select: none; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+.h:hover, .h.show, .h.lit { background: #ede9fe; color: #111827; }
+/* A header's meaning: under it while the pointer rests on it, or after a click or tap. */
+.means { display: none; position: absolute; top: 100%; left: 0; margin-top: 4px; width: 240px; z-index: 7; background: #111827; color: #fff; font-size: 12px; line-height: 1.4; text-align: left; padding: 7px 9px; border-radius: 6px; }
+.h:hover .means, .h.show .means, .layer:hover .means, .layer.show .means { display: block; }
+.h.row { flex-direction: row; gap: 6px; justify-content: flex-start; text-align: left; }
+.cell { height: 96px; border-radius: 8px; background: #fff; border: 1px solid #e5e7eb; position: relative; cursor: zoom-in; transition: opacity .15s; }
+.cell.empty { background: #fafaf9; border-color: #f1f1ef; cursor: default; }
+.cell .note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #9ca3af; text-align: center; padding: 6px; }
+.cell .call { position: absolute; left: 6px; bottom: 3px; font: 10px ui-monospace, Menlo, monospace; color: #6b7280; }
+a.doc { color: inherit; text-decoration: underline dotted #9ca3af; text-underline-offset: 2px; } a.doc:hover { color: #6d28d9; text-decoration-color: #6d28d9; }
+/* Under a finger a small chart's call name is text: a browser moves a tap to the nearest link, so a tap on the
+   chart opened the documentation and never the chart. The open chart's title keeps the link. */
+@media (pointer: coarse) { .cell a.doc { pointer-events: none; } }
+.zoom { position: absolute; box-sizing: border-box; background: #fff; border: 1px solid #c4b5fd; border-radius: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.12); z-index: 9; overflow: auto; scrollbar-gutter: stable; }
+.zoom .heading { box-sizing: border-box; padding: 10px 14px 6px; }
+.zoom .title { font-size: 13px; line-height: 1.35; color: #374151; overflow-wrap: anywhere; }
+.zoom .title > svg { vertical-align: middle; margin-right: 6px; }
+.zoom .title code { display: block; }
+.zoom > svg { display: block; clear: both; cursor: zoom-out; }
+.zoom .close { position: sticky; float: right; top: 6px; z-index: 1; margin: 6px 8px 0 6px; font-size: 12px; color: #4b5563; background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 12px; padding: 3px 10px; white-space: nowrap; cursor: pointer; }
+/* Title and contenders share normal flow; their actual height sets the plot's room. */
+.zoom .key { clear: both; display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 6px; }
+.zoom .key button { font: 600 12px inherit; line-height: 20px; border: none; background: none; padding: 0 4px; margin: 0; cursor: pointer; color: var(--c); border-radius: 4px; }
+.zoom .key button:hover { background: #f5f3ff; }
+.zoom .key button.off { opacity: .35; text-decoration: line-through; }
+.zoom .key button.beside { color: #6b7280; } .zoom .key button.beside svg { vertical-align: 0; }
+/* A narrow screen (a phone): the grid scales to the screen's width, and a
+   chart opens as a panel across it, at full size, under the bar. */
+@media (max-width: 999px) { body { margin: 10px; } .sub { font-size: 13px; } }
+.zoom.phone { position: fixed; }
+/* The values under the pointer: as tall as they need, never wider than the window. */
+#tip { position: fixed; pointer-events: none; background: #111827; color: #fff; font-size: 12px; padding: 6px 8px; border-radius: 6px; display: none; z-index: 10; box-sizing: border-box; max-width: min(34em, calc(100vw - 8px)); }
+#tip .row { padding-left: 1.2em; text-indent: -1.2em; }
+#tip .sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+/* After the rules above, which it narrows for a phone. */
+@media (max-width: 999px) { .zoom.phone .close .word { display: none; } }
+</style></head><body>
+<h1>How fast BLAKE3-Servil runs, beside other hashes</h1>
+<p class="sub">Each small chart is one measurement: its row is what a program hashes, its column how it calls; point at either name for what it means. Open a chart to read its values; its names hide or show their lines.</p>
+<div id="sections"></div>
+<div id="tip"></div>
+<script>
+const SECTIONS = [{"title":"How fast each hash runs, by what a program hashes and how it calls","rows":[["one","one message","One logical message."],["keyed","one keyed message","One message authenticated with its own per-message key (BLAKE3 keyed mode), alternating keys so consecutive messages never share a key."],["lent","one message, lent in flight","One logical message lent directly to the hasher without copying into rooms; the pipeline keeps up to 1,024 loans in flight and drops each guard on completion."],["incremental","one short message, fresh hasher","Create an incremental hasher, update once with the complete message, finalize and consume its digest. A fresh hasher for every message."],["batch","a batch of short messages","Many 64-byte messages hashed together, such as a Merkle tree's nodes; the axis counts the messages."],["long","a batch of longer messages","Many 4 KiB messages hashed together, such as a store's blocks or a backup's chunks; the axis counts the messages."],["merkle","a Merkle tree","A Merkle tree over 256-byte leaves the program has just written into place, leaves and parents hashed apart, every layer kept, as a zero-knowledge prover commits to its Reed-Solomon codeword (WHIR); the axis counts the leaves."],["many","many messages at once, in pieces","256 messages in progress at once, their pieces arriving 64 at a time, as a server's uploads arrive."],["coll","a collection of messages","A collection of messages of every size, such as a repository's objects or a store's files, hashed together."]],"cols":[["receiving","receive + hash, including waits","A message arrives in fragments on a fixed schedule, independent of the hash calls. A saturated source supplies the next fragment immediately. The time includes receiving, waiting, hashing and finalization; its rate is end-to-end reception, not hashing alone."],["busy","now and then, after other work","The program hashes now and then and does other work in between, which pushes the hash's code and data out of the CPU's caches."],["brief","now and then, after a brief pause","The program hashes now and then and waits 20 μs in between (a reply arrives at once), so the core keeps its clock and its shallowest rest."],["idle","now and then, after a pause","The program hashes now and then and waits 5 ms in between (for the network, say), so the core rests deeply and starts the next hash slowly."],["controlled","now and then, after a pause, deep rest off","The same 5 ms pause with the core's deep idle states switched off (the bench ran as root), so the call meets the core awake: the library's own cost, apart from the machine's rest."],["lent","nonstop, waiting for each call","The program hashes input after input as fast as it can, reading each input once the hash before it has returned."],["piped","nonstop, pipelined","The program hashes input after input as fast as it can, and reads the next inputs while earlier ones hash: it hands its inputs to BLAKE3-Servil's stream, which hashes them on other threads. The other hashes have no such call and hash on the program's thread."]],"layers":[["solo","one program","One program hashes; the machine is otherwise quiet."],["shared-one-cache","two programs at once, one cache","Two programs hash at the same moment, nonstop, on two cores under one last-level cache: they share the cache and the memory path, as two programs on a busy machine most often do."],["shared-two-caches","two programs at once, two caches","Two programs hash at the same moment, nonstop, on two cores under different last-level caches: they share the memory path and little else."],["shared-os","two programs at once, placed by the OS","Two programs hash at the same moment, nonstop, wherever the operating system runs them: this machine lets no program choose its CPUs, so the two may share a cluster's cache or not, sample by sample."]],"names":["BLAKE3 official","SHA-256","SHA-1DC","BLAKE3-Servil st","SHA-256 ring","BLAKE3 official mt","BLAKE3-Servil mt","SHA3-256","SHA-256 VG","SHA3-256 VG","BLAKE3 commonware st","BLAKE3 commonware mt","SHA-256 commonware","SHA3-256 commonware"],"keys":["blake3-official","sha256","sha1dc","blake3-servil-st","sha256-ring","blake3-official-mt","blake3-servil-mt","sha3-256","sha256-vg","sha3-256-vg","blake3-commonware-st","blake3-commonware-mt","sha256-commonware","sha3-256-commonware"],"colors":["#3b82f6","#e07a45","#8a7a1e","#7c3aed","#c2410c","#3b82f6","#7c3aed","#db2777","#b45309","#9d174d","#0d9488","#0d9488","#d97706","#9333ea"],"striped":[false,false,false,false,false,true,true,false,false,false,false,true,false,false],"ours":[false,false,false,true,false,false,true,false,false,false,false,false,false,false],"shown":[true,false,false,false,true,false,true,false,false,false,false,false,false,false],"cells":{"solo|one|busy":{"sizes":["32 B","64 B","100 B","128 B","256 B","512 B","1 KiB","1536 B","2 KiB","2304 B","3 KiB","3839 B","4 KiB","4470 B","7935 B","8 KiB","16 KiB","32 KiB","64 KiB","128 KiB","256 KiB","512 KiB","1 MiB","2 MiB","3 MiB","4 MiB","8 MiB","32 MiB","64 MiB","128 MiB"],"unit":"GB/s","call":"throughput::hash_multithreaded","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/fn.hash_multithreaded.html","cases":false,"per":[32,64,100,128,256,512,1024,1536,2048,2304,3072,3839,4096,4470,7935,8192,16384,32768,65536,131072,262144,524288,1048576,2097152,3145728,4194304,8388608,33554432,67108864,134217728],"what":"a message","axis":"message size","series":[[67.187500,38.281250,25.000000,20.507812,10.449219,6.315104,3.629557,3.824870,2.596029,2.633102,2.194553,2.059998,1.605225,1.612603,1.239235,1.022339,0.678507,0.521342,0.423559,0.380262,0.363572,0.358947,0.354600,0.369159,0.366330,0.365414,0.361380,0.362344,0.361835,0.360806],[75.260417,48.958333,28.500000,22.981771,13.541667,6.526693,3.686523,2.620443,2.124023,1.967593,1.652018,1.419641,1.800537,1.332960,1.032346,1.035563,0.856018,0.765483,0.763830,0.692113,0.697358,0.683467,0.683506,0.658456,0.654774,0.658975,0.653509,0.654970,0.654089,0.653035],[119.010417,80.468750,47.916667,41.080729,21.777344,12.613932,8.471680,6.504991,5.358887,5.667679,4.541016,4.067900,3.926595,3.762118,3.266121,3.210449,2.894084,2.808126,2.725347,2.721786,2.723058,2.727811,2.703198,2.676467,2.667379,2.669668,2.661294,2.660069,2.661804,2.659367],[74.131944,37.673611,26.513889,18.207465,9.901259,5.628798,3.424750,3.448712,2.601454,2.796465,2.176921,1.953272,1.583862,1.758016,1.066128,0.974189,0.693597,0.515408,0.435935,0.388198,0.373189,0.361482,0.354715,0.368899,0.366851,0.366680,0.365887,0.364357,0.364526,0.363861],[86.718750,49.218750,28.500000,24.283854,12.304688,10.042318,3.743490,2.587891,2.213542,2.191840,1.744249,1.554224,1.442464,1.340418,1.040748,1.057943,0.859070,0.770823,0.719325,0.701014,0.695833,0.681289,0.678078,0.657336,0.657349,0.657141,0.654767,0.654917,0.654607,0.653514],[76.041667,43.489583,29.583333,22.981771,13.183594,7.486979,4.036458,3.092448,2.644857,2.524595,2.205404,2.059998,1.493327,1.539896,1.287545,1.038615,5.217489,3.466543,2.645874,2.138074,1.300049,0.723044,0.461682,0.232637,0.220246,0.162419,0.140609,0.110929,0.106646,0.103880],[68.532986,38.519965,23.972222,19.997830,10.828993,5.875651,3.434245,3.545464,2.473958,2.920645,2.171495,1.955804,1.535712,1.728188,1.086081,0.991652,0.686222,0.521978,0.438669,0.389597,0.366942,0.312127,0.242537,0.142421,0.126887,0.126005,0.112721,0.104474,0.103093,0.102433],[85.156250,45.833333,27.583333,22.395833,13.867188,8.121745,5.672201,4.909939,4.524740,4.246238,3.955078,3.837805,3.818766,3.627890,3.406847,3.439331,3.319295,3.198751,3.136571,3.116798,3.102271,3.128544,3.109217,3.079796,3.088337,3.085224,3.081549,3.077883,3.093159,3.076594],[65.625000,42.057292,25.916667,17.708333,9.928385,5.110677,2.880859,2.251519,1.892090,1.779514,1.462131,1.308935,1.271566,1.157718,1.136316,0.984701,0.808207,0.742594,0.704447,0.686455,0.687345,0.679636,0.682807,0.661182,0.660078,0.655482,0.654376,0.654503,0.654102,0.653103],[100.260417,49.869792,31.916667,26.757812,14.322917,8.365885,5.582682,4.622396,4.199219,3.960503,3.580729,3.345055,3.399658,3.221477,2.992018,3.027344,2.750142,2.659098,2.612813,2.633158,2.595361,2.606455,2.586778,2.563941,2.558647,2.562527,2.576105,2.555081,2.556617,2.555148],[65.625000,35.937500,27.083333,18.815104,10.286458,5.777995,3.523763,3.331163,2.884928,2.871817,2.395291,2.255362,1.548258,2.015287,1.707624,0.927734,0.748698,0.553894,0.471624,0.426102,0.410620,0.399796,0.397809,0.403992,0.405706,0.406088,0.407572,0.409036,0.408874,0.407739],[90.364583,40.755208,26.416667,20.768229,10.839844,6.087240,3.564453,4.622396,4.451497,4.636863,3.659397,3.379786,2.398682,4.742729,2.039488,1.359049,0.994873,0.689189,0.523504,0.459162,0.421715,0.410652,0.408387,0.267267,0.204417,0.185227,0.145859,0.111526,0.106999,0.104050],[114.322917,65.234375,45.583333,35.937500,20.117188,12.320964,8.113607,6.667752,6.079102,5.834057,5.403646,5.207519,5.570475,4.945936,4.568368,4.490153,4.233297,4.155477,4.064051,4.034233,4.005400,4.006672,4.017814,3.974330,3.975495,3.979472,3.969039,3.967974,3.967170,3.979936],[90.625000,46.223958,28.916667,24.674479,14.746094,8.984375,6.013997,5.181207,7.397461,4.593461,4.185655,4.054875,3.979492,3.829232,3.558076,3.586833,3.359477,3.267161,3.217061,3.261630,3.196716,3.184954,3.182705,3.159654,3.165245,3.163071,3.155362,3.155021,3.154882,3.374078]],"before":[null,null,null,[87.890625,35.633681,28.944444,18.771701,9.662543,5.693902,3.674316,3.435149,2.481418,2.765119,2.314363,2.269109,1.567247,1.690592,1.358258,1.086765,0.729964,0.550503,0.450558,0.399102,0.374121,0.366704,0.362052,0.370863,0.370840,0.370152,0.369215,0.368737,0.368265,0.368230],null,null,[83.637153,38.758681,28.666667,20.670573,10.698785,6.146918,3.694661,3.537326,2.724881,2.817564,2.241573,2.266577,1.670668,1.917102,1.270216,1.069980,0.754717,0.557794,0.459438,0.414530,0.382604,0.312784,0.240748,0.143735,0.128425,0.126127,0.112166,0.104069,0.102264,0.101353],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|batch|busy":{"sizes":["1","2","3","4","6","8","12","16","24","32","48","64","128","256","512","1024","2048","4096","8192","16384","32768","65536","131072","262144"],"unit":"GB/s","call":"throughput::hash_many_multithreaded","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/fn.hash_many_multithreaded.html","cases":false,"per":[64,128,192,256,384,512,768,1024,1536,2048,3072,4096,8192,16384,32768,65536,131072,262144,524288,1048576,2097152,4194304,8388608,16777216],"what":"a batch","axis":"messages in the batch (64 B each)","series":[[41.536458,21.679688,14.062500,11.718750,8.441840,7.633464,5.544705,3.849284,2.625868,2.164714,1.592339,1.357015,0.846354,0.892131,0.493876,0.437419,0.396347,0.384267,0.370487,0.367610,0.345234,0.355609,0.348187,0.359796],[35.546875,19.986979,14.800347,11.425781,8.051215,6.250000,7.118056,3.922526,3.065321,2.872721,2.362739,2.191162,1.819865,1.925659,1.591492,1.550674,1.593018,1.567046,1.539087,1.536520,1.510481,1.509072,1.506135,1.505882],[74.088542,37.825521,28.862847,23.014323,18.055556,15.022786,13.389757,11.905924,9.922960,9.159342,8.824327,7.895915,7.184855,6.878153,6.776937,6.719589,6.675784,6.721115,6.691821,6.679376,6.652240,6.649691,6.644078,6.640190],[28.993056,19.368490,12.608507,12.136502,6.539352,4.939779,3.707321,2.880859,1.957646,1.603190,1.206688,1.028781,0.654602,0.493368,0.420168,0.373946,0.357649,0.343143,0.346149,0.342256,0.317246,0.318786,0.317297,0.317533],[59.895833,21.614583,14.583333,12.272135,8.789062,6.738281,5.371094,4.573568,3.694661,3.401693,2.913411,2.730306,2.510579,2.282715,2.159882,2.131144,2.094777,2.089151,2.097877,2.093991,2.070737,2.070594,2.067223,2.065764],null,[31.217448,18.522135,13.317419,9.212240,6.796152,5.181207,3.922526,3.175184,2.020038,1.791721,1.232006,1.006741,0.698344,0.499301,0.417497,0.385221,0.354110,0.343614,0.312085,0.242576,0.146655,0.131930,0.122123,0.117327],[38.411458,25.781250,19.357639,17.024740,13.281250,11.865234,10.210503,9.545898,8.452691,8.162435,7.695855,7.503255,7.225545,7.126363,7.023112,6.970596,7.007853,6.974475,6.952333,6.955632,6.935219,6.915021,6.918017,6.909675],[29.557292,15.820312,11.024306,8.886719,6.705729,5.159505,3.830295,3.295898,2.555339,2.412923,2.034505,1.875814,1.581828,1.513163,1.422119,1.349386,1.345762,1.340135,1.331695,1.339420,1.310555,1.307382,1.305362,1.307418],[44.270833,28.645833,18.923611,16.796875,13.259549,11.035156,9.385851,8.902995,7.508681,7.332357,6.689453,6.524658,6.131999,6.036886,5.881755,5.877558,5.799357,5.823612,5.789804,5.801948,5.785624,5.767337,5.762213,5.761019],[32.552083,22.851562,13.454861,12.434896,8.615451,6.298828,5.718316,3.678385,2.457682,2.189128,1.931424,1.234945,0.832113,0.643412,0.524139,0.474803,0.454903,0.431252,0.427802,0.435448,0.404779,0.403905,0.403703,0.405099],[66.276042,54.817708,43.489583,31.608073,20.421007,15.706380,12.597656,8.292643,5.474175,4.382324,3.211806,2.933757,2.100627,1.003520,1.343791,0.639852,0.527255,0.508213,0.477902,0.462230,0.471497,0.379588,0.326972,0.345132],[65.104167,41.341146,30.034722,24.218750,19.097222,16.194661,13.812934,12.182617,10.883247,10.343424,9.537760,9.446208,8.713786,8.863322,8.433787,8.171844,8.119837,8.134651,8.089685,8.096766,8.047434,8.047787,8.041482,8.044628],[46.354167,34.635417,22.786458,19.628906,16.688368,11.735026,8.843316,7.519531,6.277127,5.688477,5.118815,4.703776,4.260254,3.988139,3.789012,3.733571,3.687096,3.658803,3.665400,3.663421,3.628373,3.624054,3.622565,3.625209]],"before":[null,null,null,[30.305990,18.750000,13.143808,9.765625,7.233796,7.150608,5.186632,3.758409,2.632198,2.077908,1.505534,1.244439,0.768026,0.547706,0.443734,0.399420,0.365204,0.353898,0.347246,0.347821,0.321751,0.319184,0.319588,0.319667],null,null,[31.597222,18.272569,13.187211,10.101997,7.360388,6.949870,5.249928,3.895399,2.649378,2.099609,1.603190,1.241387,0.788032,0.567966,0.444073,0.397746,0.364823,0.353988,0.313020,0.244149,0.149001,0.131273,0.121488,0.117051],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|long|busy":{"sizes":["4","16","64","256"],"unit":"GB/s","call":"throughput::hash_many_multithreaded","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/fn.hash_many_multithreaded.html","cases":false,"per":[16384,65536,262144,1048576],"what":"a batch","axis":"messages in the batch (4 KiB each)","series":[[0.714620,0.550207,0.508340,0.503755],[0.840759,0.724538,0.692177,0.688982],[2.904256,2.811686,2.756532,2.760506],[0.755310,0.406689,0.354889,0.344940],[0.845846,0.779470,0.710138,0.701523],null,[0.742849,0.410249,0.354677,0.235748],[3.324890,3.276189,3.215726,3.243430],[0.798035,0.720851,0.694752,0.687599],[2.819316,2.694956,2.664057,2.660084],[0.845846,0.712713,0.654316,0.653036],[1.186625,0.763067,0.674184,0.497293],[4.471334,4.218674,4.151376,4.120787],[1.928202,1.755905,1.694775,1.674827]],"before":[null,null,null,[0.764720,0.421418,0.366169,0.349005],null,null,[0.772773,0.412454,0.362968,0.233017],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|one|idle":{"sizes":["32 B","64 B","100 B","128 B","256 B","512 B","1 KiB","1536 B","2 KiB","2304 B","3 KiB","3839 B","4 KiB","4470 B","7935 B","8 KiB","16 KiB","32 KiB","64 KiB","128 KiB","256 KiB","512 KiB","1 MiB","2 MiB","3 MiB","4 MiB","8 MiB","32 MiB","64 MiB","128 MiB"],"unit":"GB/s","call":"throughput::hash_multithreaded","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/fn.hash_multithreaded.html","cases":false,"per":[32,64,100,128,256,512,1024,1536,2048,2304,3072,3839,4096,4470,7935,8192,16384,32768,65536,131072,262144,524288,1048576,2097152,3145728,4194304,8388608,33554432,67108864,134217728],"what":"a message","axis":"message size","series":[[47.239583,26.660156,16.555556,14.930556,5.403646,4.256185,4.406738,3.260634,1.871745,1.982060,1.703559,1.990536,1.576742,1.651752,1.835749,1.144409,1.247152,0.565338,0.376129,0.385412,0.314522,0.291236,0.278751,0.343303,0.344549,0.344239,0.347264,0.361533,0.363940,0.361408],[58.463542,29.361979,20.208333,23.014323,7.486979,4.915365,5.126953,2.278646,1.810710,1.504630,2.048069,1.280715,1.527913,1.211782,1.121613,1.060994,1.041667,0.856018,0.763957,0.643667,0.643444,0.618394,0.624164,0.639586,0.636959,0.637861,0.638177,0.653515,0.654098,0.654064],[60.416667,53.645833,43.250000,19.401042,18.001302,10.302734,8.528646,6.998698,7.006836,5.342159,4.644097,3.946340,3.973389,4.545116,3.936148,3.727214,2.896627,2.757772,2.717336,2.699788,2.680302,2.671321,2.649140,2.665301,2.647196,2.642490,2.646811,2.669536,2.671529,2.662360],[23.846726,30.302373,21.468750,14.835612,7.253689,4.408095,2.870009,3.344727,2.842882,2.341942,2.167878,1.942780,1.587253,1.569724,1.089232,0.743951,0.616964,0.495699,0.376998,0.357501,0.344859,0.323439,0.311617,0.345480,0.345351,0.346191,0.347239,0.364639,0.364862,0.364370],[58.854167,21.289062,17.194444,13.910590,7.991536,5.859375,2.791341,2.696398,2.134196,1.461227,1.595052,1.319788,1.310221,3.042506,0.966184,0.990804,0.971476,0.816091,0.686773,0.728925,0.636959,0.652568,0.605392,0.640126,0.636930,0.635459,0.639793,0.654410,0.654926,0.654194],[64.192708,17.838542,19.416667,14.615885,6.966146,5.672201,3.678385,2.370877,2.168783,2.137587,1.909722,2.140314,1.464844,1.260254,1.221382,0.618490,4.439799,3.076426,2.418772,2.300962,1.243814,0.627327,0.371011,0.215030,0.170991,0.131651,0.106607,0.109517,0.105999,0.104317],[20.478877,31.179470,21.815972,17.378472,9.122721,5.403646,2.620443,2.941442,2.344428,3.320915,2.012352,2.324824,1.410251,1.566928,1.113387,0.962660,0.643751,0.485653,0.419087,0.384924,0.335709,0.235396,0.188940,0.124278,0.102746,0.100286,0.091274,0.104334,0.103319,0.102575],[60.503472,19.270833,16.972222,13.411458,6.331380,5.940755,4.980469,5.479601,7.430013,3.931568,3.618707,3.829122,3.464762,3.778896,3.348036,3.390503,3.198242,3.128306,3.097153,3.094482,3.057893,3.087791,3.083611,3.063977,3.073049,3.059427,3.063078,3.077912,3.077149,3.077779],[56.835938,16.503906,16.958333,13.606771,4.801432,3.553602,3.059896,1.703559,1.680501,1.186343,1.052517,1.389251,0.946045,1.068233,1.331653,0.856527,0.775655,0.818888,0.782394,0.813993,0.628281,0.614548,0.619062,0.632906,0.635468,0.636556,0.637357,0.654145,0.654088,0.653434],[75.651042,24.218750,18.833333,14.887153,5.875651,5.485026,5.208333,4.031033,5.651855,3.446904,3.518338,3.190935,3.967285,2.939970,3.760765,3.922526,3.167725,2.647654,2.575302,2.569771,2.577368,2.528032,2.509483,2.540783,2.543322,2.543398,2.540780,2.554396,2.554633,2.561299],[67.578125,24.479167,15.000000,10.742188,4.752604,2.799479,3.344727,2.772352,2.726237,2.683738,2.322049,2.088217,1.255290,1.640567,1.992229,0.789388,0.622559,0.627899,0.590134,0.403214,0.424226,0.361204,0.337799,0.377679,0.386900,0.379690,0.388061,0.406783,0.407841,0.407717],[77.604167,21.093750,16.583333,10.677083,4.351128,4.296875,2.701823,9.011502,5.586751,6.036603,4.446072,2.418164,3.090413,1.903430,1.796891,1.539103,1.198324,0.944773,0.572459,0.402705,0.414054,0.364955,0.337688,0.233730,0.171484,0.156079,0.116476,0.111918,0.107142,0.104587],[64.453125,37.760417,32.291667,21.061198,7.584635,8.675130,6.835938,5.924479,5.326335,6.850405,4.966905,5.426760,4.589844,5.549963,5.102920,4.666138,4.792786,4.050446,4.119619,4.030037,3.939120,3.944111,3.923082,3.949499,3.949478,3.952122,3.952536,3.967841,3.967579,3.967507],[80.729167,33.203125,22.416667,21.940104,6.884766,7.128906,7.364909,4.210069,4.138184,4.886429,5.531141,3.737953,3.920492,3.982103,3.717706,3.460693,3.267924,3.496806,3.321838,3.194936,3.138288,3.113238,3.108613,3.132598,3.136857,3.134062,3.151855,3.154080,3.174524,3.153982]],"before":[null,null,null,[27.895585,30.946181,27.600694,20.179579,7.229275,4.245334,2.423774,3.107820,2.693007,2.303964,2.572971,2.321930,1.446872,1.620992,1.219457,0.969442,0.687154,0.595601,0.411267,0.399039,0.357734,0.319497,0.325898,0.363051,0.349028,0.348902,0.353172,0.368885,0.368135,0.368289],null,null,[25.028935,36.165365,27.916667,15.132378,10.498047,4.901801,2.932400,2.961335,2.839152,3.003231,2.706344,2.426847,1.587592,1.740927,1.395190,0.896539,0.629849,0.523165,0.395626,0.385380,0.339169,0.276521,0.198899,0.123986,0.102678,0.101428,0.091046,0.103103,0.101983,0.101527],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|batch|idle":{"sizes":["1","2","3","4","6","8","12","16","24","32","48","64","128","256","512","1024","2048","4096","8192","16384","32768","65536","131072","262144"],"unit":"GB/s","call":"throughput::hash_many_multithreaded","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/fn.hash_many_multithreaded.html","cases":false,"per":[64,128,192,256,384,512,768,1024,1536,2048,3072,4096,8192,16384,32768,65536,131072,262144,524288,1048576,2097152,4194304,8388608,16777216],"what":"a batch","axis":"messages in the batch (64 B each)","series":[[46.614583,9.179688,8.376736,4.199219,3.414352,2.815755,1.551649,1.322428,2.612305,2.657064,1.547580,1.210531,1.028442,0.931295,0.357819,0.318654,0.317065,0.359408,0.328302,0.299605,0.322537,0.323862,0.336137,0.357663],[34.342448,15.266927,7.031250,5.468750,3.244358,2.799479,2.392578,2.376302,3.011068,2.600098,2.926975,2.231852,2.746582,1.658630,1.482900,1.628876,1.522191,1.497046,1.472743,1.485006,1.491030,1.484144,1.489910,1.502048],[58.398438,24.348958,13.975694,22.656250,16.905382,9.212240,8.561198,10.237630,9.771050,8.850098,8.561198,7.623291,7.655843,7.003276,6.826528,6.681569,6.567510,6.602859,6.618071,6.604409,6.624079,6.626147,6.625244,6.634688],[8.346897,5.978733,4.477720,6.872559,7.699653,4.505751,3.888768,2.758789,1.595052,1.717122,1.162155,0.967407,0.733100,0.490061,0.408554,0.350655,0.353877,0.335677,0.322368,0.308797,0.303290,0.299727,0.304286,0.326636],[41.699219,15.299479,11.610243,5.192057,4.470486,3.792318,2.929688,2.677409,3.575304,5.354818,3.125000,2.730306,2.691650,2.154032,2.169545,2.078883,2.171199,2.047539,2.034569,2.047944,2.051326,2.044717,2.048976,2.061094],null,[8.525029,7.187500,4.454813,7.057020,7.192202,5.059814,3.651259,2.583143,2.040835,1.453315,1.386176,0.936720,0.575087,0.487688,0.381385,0.366826,0.322374,0.330570,0.256504,0.183864,0.130585,0.108505,0.102151,0.122913],[30.989583,15.169271,10.937500,9.765625,9.244792,8.365885,12.934028,8.040365,10.112847,12.308757,9.120009,8.007812,7.824707,7.194010,7.041931,6.950887,6.950696,6.901201,6.965939,6.880140,6.890261,7.042517,6.951467,6.927444],[27.656250,11.132812,6.524884,6.510417,3.117766,2.636719,2.072483,1.997884,3.434245,1.981608,2.332899,1.914469,1.595052,1.803080,1.333110,1.419576,1.265717,1.283264,1.279720,1.257745,1.287560,1.281883,1.289810,1.302194],[38.085938,17.057292,13.628472,9.114583,8.029514,7.568359,9.407552,6.551107,6.857639,8.020020,8.298069,7.163493,6.205241,6.409200,5.894979,5.801392,5.844879,5.759684,5.730740,5.727649,5.743877,5.808981,5.801647,5.787434],[34.244792,12.565104,9.114583,9.830729,2.723524,1.931424,1.388889,1.424154,2.012804,2.901204,2.596029,1.106771,0.871785,0.588481,0.444539,0.426483,0.421270,0.367324,0.363811,0.356364,0.381132,0.382145,0.391478,0.404651],[59.895833,31.380208,30.208333,13.867188,15.885417,5.354818,4.828559,2.775065,4.698351,6.465658,4.239909,4.547119,1.688639,0.812276,0.545502,0.446828,0.519435,0.406106,0.398000,0.377099,0.400849,0.331481,0.303943,0.300610],[62.174479,19.010417,14.496528,23.730469,10.243056,9.635417,9.678819,10.856120,14.545356,10.400391,10.587565,10.034180,8.953857,8.296712,8.113098,8.178457,8.117930,8.022308,8.006827,8.037106,8.021077,8.024563,8.032341,8.046083],[58.333333,24.869792,12.500000,7.617188,8.832465,10.091146,4.785156,4.980469,17.464193,6.913249,4.885525,4.559326,4.533895,3.866577,3.994497,3.858439,3.788312,3.574498,3.598531,3.574181,3.595734,3.598164,3.607495,3.629185]],"before":[null,null,null,[10.633681,9.407552,4.683883,9.099664,8.902633,6.073676,4.395134,3.815375,2.158384,1.664564,1.328080,1.164754,0.725301,0.563812,0.430383,0.376532,0.356038,0.330671,0.329905,0.313161,0.309443,0.301676,0.308767,0.331805],null,null,[9.971788,6.577691,4.976852,6.720649,7.219329,6.753879,3.188296,2.718777,2.615017,1.818169,1.263654,1.236131,0.739373,0.522190,0.439580,0.392469,0.369761,0.336944,0.256483,0.192373,0.126184,0.110512,0.101634,0.122900],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|one|brief":{"sizes":["32 B","64 B","100 B","128 B","256 B","512 B","1 KiB","1536 B","2 KiB","2304 B","3 KiB","3839 B","4 KiB","4470 B","7935 B","8 KiB","16 KiB","32 KiB","64 KiB","128 KiB","256 KiB","512 KiB","1 MiB","2 MiB","3 MiB","4 MiB","8 MiB","32 MiB","64 MiB","128 MiB"],"unit":"GB/s","call":"throughput::hash_multithreaded","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/fn.hash_multithreaded.html","cases":false,"per":[32,64,100,128,256,512,1024,1536,2048,2304,3072,3839,4096,4470,7935,8192,16384,32768,65536,131072,262144,524288,1048576,2097152,3145728,4194304,8388608,33554432,67108864,134217728],"what":"a message","axis":"message size","series":[[10.590278,5.881076,4.458333,3.385417,2.351888,1.627604,1.310221,1.432292,0.762939,0.844546,0.876194,0.935574,0.545247,0.577927,0.664776,0.337728,0.308736,0.295512,0.279109,0.272814,0.274690,0.275898,0.275493,0.340823,0.343113,0.342321,0.347536,0.360637,0.360818,0.360934],[12.239583,6.618924,3.702381,3.528646,1.822917,1.524523,1.057943,0.900608,0.793457,0.750506,0.710720,0.707650,0.693766,0.671141,0.645873,0.652059,0.625102,0.614421,0.606664,0.603485,0.604757,0.605313,0.604995,0.631428,0.632866,0.632040,0.638000,0.653226,0.653301,0.653731],[20.312500,14.713542,8.083333,8.821615,6.217448,4.329427,3.743490,3.287760,2.974447,2.893519,2.791341,3.184423,3.135173,2.701342,2.900651,2.785238,2.627563,2.522024,2.585983,2.585030,2.614180,2.618392,2.629892,2.646037,2.643840,2.638737,2.644231,2.659975,2.657875,2.664475],[11.197917,5.280671,4.185185,3.067130,2.034505,1.511863,1.284451,1.097276,0.790066,0.876796,0.743725,0.699329,0.540839,0.620184,0.387349,0.354513,0.310601,0.312636,0.301298,0.283538,0.281043,0.280420,0.281092,0.343305,0.344086,0.343443,0.346701,0.364509,0.364618,0.363989],[13.715278,7.239583,3.944444,3.987630,2.400716,1.611328,1.070150,0.908746,0.809733,0.766782,0.716146,0.688113,0.701904,0.695377,0.653224,0.642904,0.623067,0.611369,0.607681,0.615438,0.616868,0.604137,0.603596,0.634778,0.633780,0.635235,0.638739,0.654511,0.654379,0.653758],[12.847222,5.885417,4.854167,3.662109,2.644857,1.817491,1.391602,1.350911,0.785319,0.824653,0.884332,0.950768,0.547282,0.583520,0.704684,0.343831,1.919556,1.869202,2.052053,1.704089,1.073106,0.532087,0.319854,0.176509,0.168390,0.128831,0.105583,0.109295,0.106305,0.104228],[12.876157,5.396412,4.375000,3.287760,2.103678,1.541703,1.292589,1.095468,0.800578,0.916281,0.732422,0.725739,0.548977,0.627952,0.389799,0.351461,0.318061,0.322893,0.298331,0.288285,0.283496,0.206309,0.158142,0.109303,0.098448,0.099473,0.089141,0.104264,0.103492,0.102369],[23.437500,10.980903,6.694444,5.794271,4.654948,3.914388,3.597005,3.466797,3.369141,3.710938,3.171115,3.568638,3.293864,3.090977,3.097038,3.089396,3.048706,3.227997,3.023148,3.065236,3.021653,3.031222,3.029084,3.059530,3.057077,3.083223,3.062050,3.079395,3.077349,3.083632],[11.516204,5.487351,3.697917,3.141276,2.018229,2.148438,0.957574,0.827365,0.767008,0.741464,0.713433,0.694625,0.693766,0.665548,0.643772,0.640869,0.698853,0.653585,0.604630,0.602786,0.604661,0.604010,0.604018,0.631777,0.632469,0.632743,0.637523,0.653251,0.653525,0.653718],[20.963542,10.677083,6.805556,5.598958,4.654948,3.743490,3.149414,2.973090,2.848307,2.665654,2.661133,3.017279,2.661133,2.598807,2.941609,2.781169,2.706401,2.502696,2.554957,2.506320,2.504698,2.518940,2.512304,2.534501,2.536297,2.533040,2.538845,2.558512,2.553651,2.554052],[11.793155,4.980469,4.600000,3.016493,2.514648,1.752387,1.448568,1.432292,1.314290,1.327402,1.245117,1.241643,0.653076,0.741984,1.113212,0.367228,0.342306,0.332642,0.319036,0.331561,0.323232,0.321213,0.320911,0.376340,0.378646,0.378980,0.387311,0.406392,0.407241,0.408723],[13.206845,5.747768,4.533333,3.352865,2.723524,1.730686,1.387533,1.557075,1.647949,1.544416,1.453993,1.460884,0.805664,0.881805,0.998740,0.441488,0.376383,0.353750,0.334549,0.324885,0.324408,0.324011,0.322819,0.219309,0.186091,0.148576,0.116327,0.111063,0.107672,0.104361],[17.708333,12.369792,8.166667,8.854167,6.640625,5.175781,4.435221,4.296875,4.187012,4.712818,4.071723,4.078753,4.380290,3.983967,3.985507,3.973389,3.946940,4.014079,3.910192,3.907458,3.918966,3.922494,3.921795,3.947461,3.945827,3.944010,3.950846,3.967075,3.966589,3.967560],[24.739583,12.456597,8.083333,6.250000,4.996745,4.199219,3.637695,3.564453,3.474935,4.441551,3.271484,3.388469,3.664144,3.182327,3.176854,3.182983,3.128560,3.103892,3.097788,3.095881,3.096962,3.100554,3.127321,3.147988,3.131199,3.136057,3.153136,3.153576,3.165286,3.153428]],"before":[null,null,null,[11.805556,5.468750,4.467593,3.233507,2.159288,1.522714,1.275635,1.083713,0.810072,0.896991,0.741916,0.729357,0.550673,0.632302,0.396975,0.380283,0.312890,0.330522,0.304434,0.286738,0.291263,0.285453,0.283240,0.346711,0.348707,0.348290,0.352106,0.368415,0.368026,0.368183],null,null,[13.729745,5.642361,4.569444,3.255208,2.087402,1.548032,1.289198,1.071958,0.807020,0.888551,0.744629,0.724292,0.544569,0.634477,0.403102,0.359599,0.312551,0.304243,0.301128,0.286802,0.288857,0.207255,0.158799,0.110541,0.098517,0.100248,0.089737,0.103721,0.102080,0.101136],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|batch|brief":{"sizes":["1","2","3","4","6","8","12","16","24","32","48","64","128","256","512","1024","2048","4096","8192","16384","32768","65536","131072","262144"],"unit":"GB/s","call":"throughput::hash_many_multithreaded","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/fn.hash_many_multithreaded.html","cases":false,"per":[64,128,192,256,384,512,768,1024,1536,2048,3072,4096,8192,16384,32768,65536,131072,262144,524288,1048576,2097152,4194304,8388608,16777216],"what":"a batch","axis":"messages in the batch (64 B each)","series":[[6.614583,4.410807,2.690972,2.005208,1.464844,1.379395,0.949436,0.850423,0.567853,0.496419,0.451660,0.399780,0.347900,0.391642,0.305176,0.293096,0.292079,0.294113,0.293366,0.291650,0.322711,0.323397,0.332428,0.358797],[7.226562,3.750000,3.081597,2.571615,2.329282,2.278646,1.866319,1.794434,1.616753,1.595052,1.538086,1.505534,1.482137,1.543172,1.499430,1.452764,1.450920,1.455561,1.451588,1.455641,1.485018,1.483478,1.489643,1.503243],[15.364583,10.546875,9.092882,8.365885,8.181424,7.503255,7.465278,7.413737,6.846788,6.754557,7.362196,6.565348,6.545003,6.602478,6.546021,6.504313,6.538391,6.579749,6.588523,6.598401,6.607775,6.614266,6.628417,6.636175],[6.893808,3.342014,2.432364,1.664497,1.254159,0.874023,0.689019,0.568644,0.459647,0.418430,0.360786,0.344510,0.302802,0.288985,0.293181,0.280889,0.272920,0.276502,0.270213,0.268050,0.295511,0.296640,0.303604,0.326160],[7.031250,4.573568,3.938802,3.461372,3.103299,2.661133,2.615017,2.449544,2.251519,2.176921,2.121311,2.089437,2.211507,2.113342,2.056122,2.011998,2.012507,2.010536,2.020915,2.019509,2.046386,2.042222,2.047577,2.062533],null,[6.575521,3.553602,2.541956,1.715495,1.300275,0.888129,0.729257,0.594415,0.465374,0.419108,0.370732,0.343662,0.303311,0.285509,0.309202,0.279469,0.274425,0.273901,0.202484,0.157428,0.114365,0.106187,0.100040,0.122424],[12.109375,9.765625,8.832465,8.349609,7.747396,7.454427,7.367622,7.307943,7.031250,7.006836,6.949870,6.921387,6.881714,6.856283,6.842295,6.840007,6.858444,6.863276,6.862593,6.885298,6.885874,6.901973,6.890232,6.987083],[6.584821,3.450521,3.081597,2.303060,1.938657,1.801215,1.622179,1.489258,1.416016,1.359049,1.334635,1.619466,1.449585,1.268514,1.297760,1.256943,1.267560,1.254781,1.256132,1.257435,1.283014,1.282865,1.289289,1.302415],[11.393229,8.626302,8.051215,7.177734,6.901042,6.689453,6.445312,6.298828,8.458116,5.940755,5.867513,5.808512,5.751546,5.717977,5.755361,5.698649,5.693754,5.701224,5.706533,5.714154,5.751355,5.754904,5.745037,5.760746],[6.927083,4.622396,3.092448,1.868490,1.784939,1.180013,1.082357,0.764974,0.542535,0.490994,0.485569,0.429281,0.391642,0.370789,0.355530,0.392024,0.349871,0.351238,0.371822,0.350285,0.379451,0.381798,0.390913,0.403563],[10.546875,10.872396,7.465278,6.559245,4.730903,3.531901,2.924262,2.099609,1.033529,0.899251,0.990126,0.791423,1.059977,0.515747,0.407155,0.384013,0.383059,0.364844,0.360696,0.363048,0.395914,0.326916,0.303347,0.307739],[14.800347,12.532552,10.763889,9.960938,9.765625,8.691406,8.713108,8.544922,8.235677,8.833822,8.113607,8.058675,8.006795,8.063253,7.976786,7.970683,8.245341,8.027331,7.993571,7.991815,8.050243,8.048813,8.024800,8.042029],[14.626736,11.523438,7.877604,5.501302,5.924479,4.492188,4.448785,4.182943,3.814019,4.589844,3.721788,3.666178,3.607178,3.652445,3.562419,3.627777,3.552055,3.553708,3.562069,3.601750,3.592590,3.593701,3.614121,3.710158]],"before":[null,null,null,[6.752749,3.318142,2.388961,1.795790,1.247830,0.925564,0.747342,0.606283,0.494309,0.442392,0.382939,0.359260,0.311788,0.299581,0.303141,0.281376,0.276629,0.278939,0.272104,0.270130,0.299276,0.299752,0.307934,0.330839],null,null,[6.259301,3.394459,2.463831,1.695964,1.297562,0.959744,0.754575,0.636122,0.503050,0.446913,0.393564,0.356377,0.306532,0.288391,0.284280,0.277752,0.279734,0.278383,0.202852,0.160960,0.114897,0.106885,0.103504,0.121746],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|one|piped":{"sizes":["32 B","64 B","100 B","128 B","256 B","512 B","1 KiB","1500 B","3839 B","4 KiB","16 KiB","64 KiB","256 KiB","1 MiB","4 MiB","16 MiB","64 MiB"],"unit":"GB/s","call":"throughput::Pipeline::commit","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/struct.Pipeline.html#method.commit","cases":false,"per":[32,64,100,128,256,512,1024,1500,3839,4096,16384,65536,262144,1048576,4194304,16777216,67108864],"what":"a message","axis":"message size","series":[[2.908943,1.435108,1.583096,1.209386,1.132248,1.094634,1.081621,1.155916,0.817537,0.410916,0.271048,0.265312,0.266230,0.268900,0.270565,0.289191,0.299934],[1.981483,1.709871,1.093497,1.148315,0.872066,0.728477,0.657242,0.627923,0.606644,0.605544,0.594846,0.597435,0.597934,0.601439,0.600283,0.621250,0.630686],[7.108543,6.608333,4.185723,4.580743,3.560733,2.882389,2.834798,2.604393,2.482548,2.457214,2.456889,2.479977,2.569409,2.605319,2.605611,2.626709,2.635084],[2.052355,1.054317,1.351329,1.028905,1.026522,1.029487,1.031364,0.838391,0.547702,0.420994,0.281480,0.270361,0.272073,0.273607,0.271920,0.290503,0.301204],[3.174257,2.188207,1.392463,1.388314,0.985956,0.786800,0.689519,0.646621,0.616971,0.612574,0.598214,0.599284,0.597521,0.599511,0.600284,0.620855,0.630892],[3.099756,1.547664,1.637243,1.253368,1.154372,1.107156,1.088404,1.164725,0.850014,0.415645,1.992464,1.944125,1.894605,1.907937,1.915361,1.913247,1.933127],[2.807026,0.979933,0.909640,0.642866,0.398907,0.232121,0.167250,0.208149,0.146555,0.136207,0.108236,0.118252,0.119747,0.109899,0.099874,0.116114,0.122281],[14.300514,6.912142,4.650616,3.502337,3.376978,3.290491,3.258236,3.328165,3.118423,3.109497,3.031336,3.022588,3.028349,3.028087,3.026729,3.088433,3.060729],[1.843221,1.467487,0.971982,1.027599,0.810414,0.704566,0.649832,0.623843,0.606236,0.603296,0.593527,0.597905,0.597556,0.600410,0.600145,0.619648,0.631747],[11.521791,5.833449,3.894279,3.001667,2.837472,2.734714,2.680619,2.733152,2.567666,2.567803,2.502823,2.502780,2.498277,2.500204,2.499208,2.519424,2.530692],[2.459833,1.189507,1.573719,1.142400,1.116118,1.086466,1.065583,1.170247,1.126474,0.557191,0.302314,0.311142,0.392787,0.392624,0.392414,0.411427,0.423444],[2.773423,1.315522,1.600050,1.205752,1.136559,1.088616,1.069101,1.207330,1.178525,0.615794,0.323227,0.314920,0.391016,0.394066,0.392415,0.411977,0.423351],[8.487709,8.135398,5.356166,6.044171,4.977705,4.456505,4.183324,4.017570,3.982157,3.977983,3.927835,3.920142,3.909310,3.912779,3.910763,3.933602,3.943645],[14.296982,7.192534,4.703383,3.614857,3.435442,3.358076,3.332699,3.402707,3.182649,3.182970,3.104909,3.095932,3.097614,3.101492,3.101685,3.123685,3.131212]],"before":[null,null,null,[2.771854,1.189047,1.547789,1.118236,1.084377,1.053704,1.037497,0.837102,0.571146,0.415364,0.274855,0.275211,0.274262,0.275621,0.274430,0.293415,0.304509],null,null,[2.648628,1.120910,0.963636,0.737108,0.311066,0.178765,0.155319,0.192953,0.142053,0.135658,0.103910,0.108837,0.102803,0.111971,0.100904,0.123525,0.113142],null,null,null,null,null,null,null],"cpu":[[3.011416,1.488255,1.640669,1.252503,1.173259,1.136511,1.122509,1.195190,0.846102,0.425023,0.280548,0.272787,0.276134,0.278042,0.275053,0.290205,0.299467],[2.052737,1.774012,1.129492,1.189500,0.902889,0.755821,0.682278,0.650395,0.627297,0.626019,0.616805,0.615176,0.615545,0.617823,0.603762,0.621092,0.629392],[7.358431,6.857788,4.329647,4.746880,3.680128,2.988817,2.936006,2.698002,2.571903,2.544332,2.551213,2.573243,2.584120,2.618871,2.605359,2.623114,2.630701],[2.141166,1.092348,1.401589,1.069220,1.061998,1.064338,1.065765,0.864609,0.565641,0.434342,0.288323,0.277458,0.280557,0.283651,0.275463,0.290980,0.300549],[3.289031,2.266132,1.442945,1.440378,1.022118,0.816528,0.713434,0.669640,0.638488,0.635147,0.619820,0.620471,0.615529,0.617477,0.603767,0.620703,0.629570],[3.218161,1.601216,1.696083,1.300930,1.192415,1.147476,1.128068,1.208967,0.881024,0.430002,14.115045,26.521473,26.610251,26.311465,26.904717,26.796496,26.709590],[6.950264,2.788860,2.884742,1.654945,0.953489,0.709137,0.618522,1.342126,0.943483,0.756503,0.561346,0.449843,0.451719,0.443768,0.435090,0.437874,0.428468],[14.820283,7.173871,4.812317,3.633274,3.497773,3.407861,3.378143,3.450080,3.227577,3.219875,3.147132,3.136393,3.040159,3.039610,3.025809,3.083694,3.054774],[1.911532,1.523592,1.006415,1.066088,0.838451,0.729982,0.674154,0.646505,0.628355,0.625841,0.615906,0.620006,0.614734,0.616742,0.603674,0.619324,0.630102],[11.934607,6.051583,4.033344,3.109370,2.938426,2.837124,2.782152,2.835420,2.661348,2.658616,2.578227,2.573943,2.508596,2.509578,2.498296,2.516106,2.526146],[2.551915,1.231923,1.628080,1.185037,1.156358,1.123955,1.106573,1.214476,1.165900,0.576886,0.313597,0.322735,0.405695,0.409495,0.396186,0.411985,0.422258],[2.869571,1.363714,1.656815,1.251032,1.177123,1.129623,1.109516,1.253337,1.220491,0.663718,0.382950,0.323543,0.402492,0.407213,0.395524,0.412259,0.422273],[8.807875,8.426898,5.555394,6.258062,5.161674,4.608405,4.325755,4.170139,4.124938,4.112727,4.062323,4.057648,3.922185,3.922444,3.908359,3.927536,3.935942],[14.819244,7.462500,4.875002,3.743620,3.561830,3.482431,3.443732,3.521346,3.302617,3.301658,3.221766,3.212427,3.112479,3.114527,3.100459,3.119202,3.126383]],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"shared-os|one|piped":{"sizes":["32 B","64 B","100 B","128 B","256 B","512 B","1 KiB","1500 B","3839 B","4 KiB","16 KiB","64 KiB","256 KiB","1 MiB","4 MiB","16 MiB","64 MiB"],"unit":"GB/s","call":"throughput::Pipeline::commit","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/struct.Pipeline.html#method.commit","cases":false,"per":[32,64,100,128,256,512,1024,1500,3839,4096,16384,65536,262144,1048576,4194304,16777216,67108864],"what":"a message","axis":"message size","series":[null,null,null,null,null,[3.120614,1.558261,1.640413,1.246228,1.154029,1.110530,1.088436,1.169290,0.854348,0.419008,3.045472,1.919909,1.846284,1.880731,1.786337,1.888330,1.898294],[3.355872,1.863299,1.296302,0.946635,0.499245,0.273996,0.246087,0.228811,0.217099,0.202600,0.145759,0.185457,0.191032,0.194969,0.192071,0.210454,0.235096],null,null,null,null,[2.721970,1.347709,1.605057,1.206141,1.140921,1.093435,1.073535,1.216768,1.250488,0.679494,0.338429,0.319171,0.396433,0.399484,0.395629,0.419603,0.423663],null,null],"before":[null,null,null,null,null,null,[3.374025,1.472297,1.196842,1.035314,0.490434,0.286268,0.221057,0.234113,0.223121,0.183154,0.158791,0.164667,0.171435,0.167058,0.172013,0.244210,0.229809],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|batch|piped":{"sizes":["16","64","256","1024","4096","16384","65536"],"unit":"GB/s","call":"throughput::Pipeline::batch","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/struct.Pipeline.html#method.batch","cases":false,"per":[1024,4096,16384,65536,262144,1048576,4194304],"what":"a batch","axis":"messages in the batch (64 B each)","series":[[0.315902,0.280155,0.284072,0.280924,0.289134,0.291138,0.323043],[1.480243,1.471695,1.474208,1.481336,1.485687,1.485976,1.514095],[6.601519,6.421166,6.442091,6.475894,6.565253,6.567438,6.592717],[0.326512,0.270297,0.268449,0.269297,0.277164,0.279246,0.308826],[2.015826,2.013235,2.013024,2.016431,2.025477,2.021829,2.047594],null,[0.204330,0.151274,0.154759,0.154230,0.149874,0.164190,0.139888],[6.828767,6.821131,6.862556,6.867409,6.838703,6.826353,6.860195],[1.266207,1.248220,1.251916,1.251729,1.257324,1.260749,1.287482],[5.744634,5.734892,5.736889,5.724589,5.722268,5.728046,5.759809],[0.342249,0.336487,0.351069,0.344750,0.351969,0.353201,0.380421],[0.666827,0.424495,0.366807,0.353333,0.354336,0.359596,0.333065],[8.000005,7.992455,7.985942,7.991091,7.983526,7.990925,8.015527],[3.573213,3.546673,3.555687,3.546524,3.567505,3.557229,3.587119]],"before":[null,null,null,[0.336908,0.273181,0.270253,0.272424,0.279265,0.280220,0.310166],null,null,[0.205596,0.172626,0.120488,0.123348,0.150632,0.164538,0.139088],null,null,null,null,null,null,null],"cpu":[[0.325916,0.288343,0.294375,0.291232,0.299012,0.302841,0.331762],[1.543311,1.534370,1.534364,1.531680,1.526424,1.519400,1.520073],[6.823592,6.666522,6.702065,6.763064,6.702852,6.592788,6.589218],[0.336766,0.279466,0.277271,0.278591,0.284668,0.285012,0.312956],[2.090649,2.078494,2.087061,2.093236,2.087145,2.054605,2.051794],null,[0.669773,0.542173,0.532292,0.522359,0.638129,0.853184,1.325793],[7.077211,7.067139,7.080427,7.130514,6.969119,6.851699,6.857601],[1.306066,1.293540,1.294193,1.296493,1.302526,1.291947,1.293758],[5.935939,5.928699,5.927526,5.906364,5.865819,5.745950,5.757462],[0.354117,0.348951,0.363123,0.357553,0.363441,0.364501,0.389390],[1.186439,0.618998,0.378796,0.366298,0.367105,0.368384,1.507213],[8.279813,8.266954,8.269822,8.267532,8.118160,8.015976,8.009918],[3.699545,3.677260,3.693496,3.693572,3.706740,3.590115,3.589612]],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"shared-os|batch|piped":{"sizes":["16","64","256","1024","4096","16384","65536"],"unit":"GB/s","call":"throughput::Pipeline::batch","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/struct.Pipeline.html#method.batch","cases":false,"per":[1024,4096,16384,65536,262144,1048576,4194304],"what":"a batch","axis":"messages in the batch (64 B each)","series":[null,null,null,null,null,null,[0.313659,0.291980,0.257169,0.279639,0.265159,0.289898,0.227864],null,null,null,null,[0.857830,0.491048,0.393048,0.374692,0.368108,0.372925,0.455033],null,null],"before":[null,null,null,null,null,null,[0.331209,0.303689,0.273847,0.273446,0.266520,0.296323,0.243266],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|one|lent":{"sizes":["32 B","64 B","100 B","128 B","256 B","512 B","1 KiB","1500 B","3839 B","4 KiB","16 KiB","64 KiB","256 KiB","1 MiB","4 MiB","16 MiB","64 MiB"],"unit":"GB/s","call":"throughput::hash_multithreaded","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/fn.hash_multithreaded.html","cases":false,"per":[32,64,100,128,256,512,1024,1500,3839,4096,16384,65536,262144,1048576,4194304,16777216,67108864],"what":"a message","axis":"message size","series":[[2.908943,1.435108,1.583096,1.209386,1.132248,1.094634,1.081621,1.155916,0.817537,0.410916,0.271048,0.265312,0.265821,0.274997,0.338165,0.358891,0.359518],[1.981483,1.709871,1.093497,1.148315,0.872066,0.728477,0.657242,0.627923,0.606644,0.605544,0.594846,0.597435,0.599904,0.604097,0.633560,0.651657,0.653111],[7.108543,6.608333,4.185723,4.580743,3.560733,2.882389,2.834798,2.604393,2.482548,2.457214,2.456889,2.479977,2.603467,2.615205,2.640732,2.658659,2.659045],[2.052355,1.054317,1.351329,1.028905,1.026522,1.029487,1.031364,0.838391,0.547702,0.420994,0.281480,0.270361,0.272683,0.279002,0.344592,0.362980,0.363446],[3.174257,2.188207,1.392463,1.388314,0.985956,0.786800,0.689519,0.646621,0.616971,0.612574,0.598214,0.599284,0.602007,0.603720,0.633812,0.651508,0.652513],[3.099756,1.547664,1.637243,1.253368,1.154372,1.107156,1.088404,1.164725,0.850014,0.415645,1.992464,1.944125,0.914494,0.350128,0.125563,0.110274,0.105037],[2.117508,1.097348,1.388216,1.058569,1.042977,1.042641,1.034896,0.837009,0.547210,0.422077,0.283371,0.270666,0.273556,0.162951,0.095284,0.095256,0.100238],[14.300514,6.912142,4.650616,3.502337,3.376978,3.290491,3.258236,3.328165,3.118423,3.109497,3.031336,3.022588,3.025150,3.034822,3.058525,3.077048,3.077898],[1.843221,1.467487,0.971982,1.027599,0.810414,0.704566,0.649832,0.623843,0.606236,0.603296,0.593527,0.597905,0.599040,0.606624,0.633611,0.650558,0.652225],[11.521791,5.833449,3.894279,3.001667,2.837472,2.734714,2.680619,2.733152,2.567666,2.567803,2.502823,2.502780,2.502632,2.509856,2.537827,2.553561,2.554803],[2.459833,1.189507,1.573719,1.142400,1.116118,1.086466,1.065583,1.170247,1.126474,0.557191,0.302314,0.311142,0.314440,0.325569,0.377266,0.399052,0.397089],[2.773423,1.315522,1.600050,1.205752,1.136559,1.088616,1.069101,1.207330,1.178525,0.615794,0.323227,0.314920,0.315306,0.321828,0.141599,0.109663,0.105654],[8.487709,8.135398,5.356166,6.044171,4.977705,4.456505,4.183324,4.017570,3.982157,3.977983,3.927835,3.920142,3.923480,3.920921,3.949380,3.972743,3.967485],[14.296982,7.192534,4.703383,3.614857,3.435442,3.358076,3.332699,3.402707,3.182649,3.182970,3.104909,3.095932,3.117561,3.109900,3.139319,3.154201,3.154601]],"before":[null,null,null,[2.771854,1.189047,1.547789,1.118236,1.084377,1.053704,1.037497,0.837102,0.571146,0.415364,0.274855,0.275211,0.277516,0.282832,0.349161,0.367558,0.369446],null,null,[2.863168,1.312305,1.593745,1.166013,1.094043,1.057102,1.043440,0.841210,0.570437,0.414042,0.275017,0.274964,0.276850,0.161632,0.095033,0.093769,0.101589],null,null,null,null,null,null,null],"cpu":[[3.011416,1.488255,1.640669,1.252503,1.173259,1.136511,1.122509,1.195190,0.846102,0.425023,0.280548,0.272787,0.274021,0.286621,0.346984,0.360322,0.358644],[2.052737,1.774012,1.129492,1.189500,0.902889,0.755821,0.682278,0.650395,0.627297,0.626019,0.616805,0.615176,0.619041,0.621541,0.641198,0.652618,0.651274],[7.358431,6.857788,4.329647,4.746880,3.680128,2.988817,2.936006,2.698002,2.571903,2.544332,2.551213,2.573243,2.744096,2.645960,2.643522,2.656412,2.653438],[2.141166,1.092348,1.401589,1.069220,1.061998,1.064338,1.065765,0.864609,0.565641,0.434342,0.288323,0.277458,0.282034,0.287450,0.350722,0.364481,0.362814],[3.289031,2.266132,1.442945,1.440378,1.022118,0.816528,0.713434,0.669640,0.638488,0.635147,0.619820,0.620471,0.624480,0.620157,0.639375,0.652123,0.651552],[3.218161,1.601216,1.696083,1.300930,1.192415,1.147476,1.128068,1.208967,0.881024,0.430002,14.115045,26.521473,12.235503,3.855738,1.304935,0.908181,0.819961],[2.213813,1.138966,1.440791,1.099561,1.079951,1.076193,1.067839,0.865058,0.565091,0.434138,0.289470,0.278009,0.282676,1.224472,0.798019,0.776669,0.761228],[14.820283,7.173871,4.812317,3.633274,3.497773,3.407861,3.378143,3.450080,3.227577,3.219875,3.147132,3.136393,3.171471,3.063021,3.061443,3.073108,3.072158],[1.911532,1.523592,1.006415,1.066088,0.838451,0.729982,0.674154,0.646505,0.628355,0.625841,0.615906,0.620006,0.623627,0.618459,0.639047,0.651568,0.651088],[11.934607,6.051583,4.033344,3.109370,2.938426,2.837124,2.782152,2.835420,2.661348,2.658616,2.578227,2.573943,2.556841,2.532046,2.536623,2.550549,2.550475],[2.551915,1.231923,1.628080,1.185037,1.156358,1.123955,1.106573,1.214476,1.165900,0.576886,0.313597,0.322735,0.325965,0.331532,0.383744,0.400186,0.396773],[2.869571,1.363714,1.656815,1.251032,1.177123,1.129623,1.109516,1.253337,1.220491,0.663718,0.382950,0.323543,0.324956,0.330464,1.211341,0.855999,0.792342],[8.807875,8.426898,5.555394,6.258062,5.161674,4.608405,4.325755,4.170139,4.124938,4.112727,4.062323,4.057648,4.066555,3.949198,3.949334,3.963718,3.959988],[14.819244,7.462500,4.875002,3.743620,3.561830,3.482431,3.443732,3.521346,3.302617,3.301658,3.221766,3.212427,3.252614,3.137595,3.138774,3.149817,3.148015]],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"shared-os|one|lent":{"sizes":["32 B","64 B","100 B","128 B","256 B","512 B","1 KiB","1500 B","3839 B","4 KiB","16 KiB","64 KiB","256 KiB","1 MiB","4 MiB","16 MiB","64 MiB"],"unit":"GB/s","call":"throughput::hash_multithreaded","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/fn.hash_multithreaded.html","cases":false,"per":[32,64,100,128,256,512,1024,1500,3839,4096,16384,65536,262144,1048576,4194304,16777216,67108864],"what":"a message","axis":"message size","series":[null,null,null,null,null,[3.120614,1.558261,1.640413,1.246228,1.154029,1.110530,1.088436,1.169290,0.854348,0.419008,3.045472,1.919909,0.878032,0.363285,0.197890,0.196361,0.188710],[2.261043,1.160665,1.418495,1.093519,1.056861,1.049400,1.037754,0.842350,0.552372,0.424122,0.283953,0.273110,0.276040,0.216691,0.141870,0.177975,0.186726],null,null,null,null,[2.721970,1.347709,1.605057,1.206141,1.140921,1.093435,1.073535,1.216768,1.250488,0.679494,0.338429,0.319171,0.319760,0.323367,0.195434,0.202118,0.189020],null,null],"before":[null,null,null,null,null,null,[2.913373,1.332821,1.604808,1.171240,1.098326,1.059809,1.044194,0.844470,0.575450,0.417366,0.278064,0.274754,0.278374,0.206778,0.139055,0.181680,0.185195],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|many|lent":{"sizes":["256"],"unit":"GB/s","call":"throughput::update_each","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/fn.update_each.html","cases":true,"per":[1048576],"what":"a megabyte of pieces","axis":"messages open at once","series":[[0.684039],[0.610538],[2.622732],[0.317694],[0.612871],[0.685827],[0.319503],[3.042793],[0.610836],[2.521141],[0.879439],[0.873534],[3.934320],[3.122687]],"before":[null,null,null,[0.315488],null,null,[0.314734],null,null,null,null,null,null,null],"cpu":[[0.719598],[0.627091],[2.651502],[0.328617],[0.628419],[0.725236],[0.331022],[3.073796],[0.628857],[2.552348],[0.909604],[0.909333],[3.960291],[3.152593]],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"shared-os|many|lent":{"sizes":["256"],"unit":"GB/s","call":"throughput::update_each","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/fn.update_each.html","cases":true,"per":[1048576],"what":"a megabyte of pieces","axis":"messages open at once","series":[null,null,null,null,null,[0.697633],[0.347739],null,null,null,null,[0.878151],null,null],"before":[null,null,null,null,null,null,[0.317818],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|coll|lent":{"sizes":["git objects","Nix files","mixed files (partial tails)"],"unit":"GB/s","call":"throughput::hash_each_multithreaded","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/fn.hash_each_multithreaded.html","cases":true,"per":[43216008,34764744,43317468],"what":"the collection","axis":"collection","series":[[0.322583,0.340126,0.329043],[0.584871,0.586216,0.585069],[2.599882,2.605182,2.597159],[0.295601,0.299383,0.308873],[0.586339,0.587325,0.585346],[1.383741,1.133335,1.389521],[0.032847,0.039000,0.033298],[3.016500,3.020328,3.023131],[0.583645,0.584446,0.583225],[2.489578,2.492565,2.489711],[0.373457,0.394362,0.377543],[0.036253,0.035179,0.036427],[3.965223,3.970283,3.962186],[3.014753,3.054458,3.012228]],"before":[null,null,null,[0.300028,0.304453,0.312523],null,null,[0.033321,0.039545,0.033329],null,null,null,null,null,null,null],"cpu":[[0.323118,0.340669,0.329734],[0.584488,0.585573,0.585115],[2.596643,2.600944,2.594863],[0.295750,0.299615,0.308519],[0.586071,0.587405,0.584823],[14.474682,13.759918,14.480765],[0.695429,0.697731,0.693631],[3.012607,3.016762,3.018427],[0.583238,0.584142,0.582551],[2.486699,2.489977,2.485849],[0.373411,0.394775,0.377413],[0.688697,0.664604,0.697457],[3.959821,3.964013,3.956001],[3.011024,3.050033,3.008802]],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"shared-os|coll|lent":{"sizes":["git objects","Nix files","mixed files (partial tails)"],"unit":"GB/s","call":"throughput::hash_each_multithreaded","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/fn.hash_each_multithreaded.html","cases":true,"per":[43216008,34764744,43317468],"what":"the collection","axis":"collection","series":[null,null,null,null,null,[1.774466,1.082364,1.793535],[0.059924,0.064607,0.063975],null,null,null,null,[0.067696,0.069144,0.067763],null,null],"before":[null,null,null,null,null,null,[0.060132,0.063514,0.062746],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|batch|lent":{"sizes":["16","64","256","1024","4096","16384","65536"],"unit":"GB/s","call":"throughput::hash_many_multithreaded","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/fn.hash_many_multithreaded.html","cases":false,"per":[1024,4096,16384,65536,262144,1048576,4194304],"what":"a batch","axis":"messages in the batch (64 B each)","series":[[0.315902,0.280155,0.284072,0.280924,0.289134,0.291138,0.323043],[1.480243,1.471695,1.474208,1.481336,1.485687,1.485976,1.514095],[6.601519,6.421166,6.442091,6.475894,6.565253,6.567438,6.592717],[0.326512,0.270297,0.268449,0.269297,0.277164,0.279246,0.308826],[2.015826,2.013235,2.013024,2.016431,2.025477,2.021829,2.047594],null,[0.310068,0.268555,0.268966,0.268765,0.277352,0.177913,0.167643],[6.828767,6.821131,6.862556,6.867409,6.838703,6.826353,6.860195],[1.266207,1.248220,1.251916,1.251729,1.257324,1.260749,1.287482],[5.744634,5.734892,5.736889,5.724589,5.722268,5.728046,5.759809],[0.342249,0.336487,0.351069,0.344750,0.351969,0.353201,0.380421],[0.666827,0.424495,0.366807,0.353333,0.354336,0.359596,0.333065],[8.000005,7.992455,7.985942,7.991091,7.983526,7.990925,8.015527],[3.573213,3.546673,3.555687,3.546524,3.567505,3.557229,3.587119]],"before":[null,null,null,[0.336908,0.273181,0.270253,0.272424,0.279265,0.280220,0.310166],null,null,[0.335154,0.272445,0.270525,0.272302,0.279948,0.178996,0.168383],null,null,null,null,null,null,null],"cpu":[[0.325916,0.288343,0.294375,0.291232,0.299012,0.302841,0.331762],[1.543311,1.534370,1.534364,1.531680,1.526424,1.519400,1.520073],[6.823592,6.666522,6.702065,6.763064,6.702852,6.592788,6.589218],[0.336766,0.279466,0.277271,0.278591,0.284668,0.285012,0.312956],[2.090649,2.078494,2.087061,2.093236,2.087145,2.054605,2.051794],null,[0.320487,0.277624,0.277255,0.278500,0.286182,1.427509,1.199716],[7.077211,7.067139,7.080427,7.130514,6.969119,6.851699,6.857601],[1.306066,1.293540,1.294193,1.296493,1.302526,1.291947,1.293758],[5.935939,5.928699,5.927526,5.906364,5.865819,5.745950,5.757462],[0.354117,0.348951,0.363123,0.357553,0.363441,0.364501,0.389390],[1.186439,0.618998,0.378796,0.366298,0.367105,0.368384,1.507213],[8.279813,8.266954,8.269822,8.267532,8.118160,8.015976,8.009918],[3.699545,3.677260,3.693496,3.693572,3.706740,3.590115,3.589612]],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"shared-os|batch|lent":{"sizes":["16","64","256","1024","4096","16384","65536"],"unit":"GB/s","call":"throughput::hash_many_multithreaded","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/fn.hash_many_multithreaded.html","cases":false,"per":[1024,4096,16384,65536,262144,1048576,4194304],"what":"a batch","axis":"messages in the batch (64 B each)","series":[null,null,null,null,null,null,[0.313889,0.270776,0.273310,0.272009,0.276989,0.240484,0.250193],null,null,null,null,[0.857830,0.491048,0.393048,0.374692,0.368108,0.372925,0.455033],null,null],"before":[null,null,null,null,null,null,[0.339681,0.277192,0.272234,0.274041,0.280443,0.243799,0.232412],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|coll|piped":{"sizes":["git objects","Nix files","mixed files (partial tails)"],"unit":"GB/s","call":"throughput::Pipeline::commit","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/struct.Pipeline.html#method.commit","cases":true,"per":[43216008,34764744,43317468],"what":"the collection","axis":"collection","series":[[0.330904,0.350055,0.337688],[0.637630,0.639456,0.636139],[2.658986,2.658182,2.651594],[0.329324,0.340378,0.337497],[0.638340,0.639455,0.637244],[1.500552,1.242323,1.506230],[0.126802,0.135228,0.141357],[3.072851,3.076228,3.070707],[0.636365,0.637098,0.635969],[2.543106,2.545731,2.544294],[0.389384,0.412545,0.394900],[0.400570,0.425038,0.407275],[3.961727,3.964881,3.957474],[3.149345,3.152213,3.146973]],"before":[null,null,null,[0.332305,0.344365,0.342348],null,null,[0.131140,0.150975,0.126989],null,null,null,null,null,null,null],"cpu":[[0.330828,0.350488,0.337403],[0.636431,0.638071,0.635823],[2.654334,2.654267,2.647465],[0.329098,0.340614,0.337308],[0.637962,0.639119,0.636939],[14.129098,13.932050,14.072698],[0.531495,0.556087,0.569020],[3.067775,3.071656,3.066876],[0.635652,0.636560,0.634684],[2.539173,2.542189,2.540738],[0.389551,0.412711,0.395189],[0.410185,0.459383,0.429437],[3.954931,3.958539,3.951023],[3.144544,3.147547,3.143034]],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"shared-os|coll|piped":{"sizes":["git objects","Nix files","mixed files (partial tails)"],"unit":"GB/s","call":"throughput::Pipeline::commit","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/struct.Pipeline.html#method.commit","cases":true,"per":[43216008,34764744,43317468],"what":"the collection","axis":"collection","series":[null,null,null,null,null,[1.974169,1.346478,1.972025],[0.227302,0.246325,0.251781],null,null,null,null,[0.407257,0.428004,0.411896],null,null],"before":[null,null,null,null,null,null,[0.234421,0.228569,0.237184],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|merkle|lent":{"sizes":["1024","4096","16384","65536","262144","65536 x 32 B","1048576 x 32 B","1048576 x 16 B"],"unit":"GB/s","call":"throughput::hash_many_multithreaded","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/fn.hash_many_multithreaded.html","cases":false,"per":[262144,1048576,4194304,16777216,67108864,2097152,33554432,16777216],"what":"a tree","axis":"leaves (256 B each)","series":[[0.325733,0.332136,0.415651,0.452201,0.453654,3.095369,3.178522,6.132069],[1.362409,1.364811,1.393235,1.415002,1.414818,5.796905,5.825356,11.468287],[4.193878,4.279097,4.357918,4.484024,4.483680,14.461577,14.507231,28.231682],[0.322649,0.323878,0.424353,0.444502,0.445036,1.102703,1.146794,2.183654],[1.584482,1.590300,1.615606,1.638913,1.641406,7.375868,7.442529,14.935531],null,[0.322640,0.228987,0.165345,0.160999,0.151218,0.347829,0.324447,0.559714],[5.122916,5.093328,5.119234,5.143108,5.146702,27.985843,27.827485,55.266141],[1.564932,1.559520,1.586151,1.605364,1.620140,7.083742,7.101800,13.977226],[4.469426,4.474711,4.502400,4.504069,4.496807,24.690143,24.586775,49.213844],[1.340050,1.343203,1.370764,1.394338,1.394751,4.386063,4.415887,8.951232],null,[7.170804,7.166402,7.191251,7.213226,7.216965,25.213627,25.268631,50.358773],[5.370680,5.299767,5.383311,5.346901,5.347265,29.147394,29.165984,58.376001]],"before":[null,null,null,[0.323975,0.325952,0.410002,0.443882,0.446945,1.098948,1.139800,2.168371],null,null,[0.324136,0.227365,0.161501,0.161334,0.152088,0.347710,0.324521,0.559829],null,null,null,null,null,null,null],"cpu":[[0.334991,0.340613,0.422304,0.453348,0.452639,3.110026,3.172496,6.118249],[1.396137,1.391006,1.399795,1.413499,1.412898,5.803451,5.815478,11.444156],[4.333967,4.305999,4.360936,4.478498,4.476344,14.455277,14.483314,28.175069],[0.331307,0.330346,0.430854,0.444651,0.443930,1.115061,1.143177,2.176179],[1.657893,1.625592,1.622558,1.638005,1.637721,7.383875,7.429337,14.910566],null,[0.331267,1.315118,1.148035,1.232171,1.197457,4.367716,5.338442,10.011706],[5.257487,5.122294,5.121733,5.138905,5.138223,27.962104,27.779133,55.168538],[1.631746,1.585481,1.590187,1.605223,1.616530,7.077549,7.089868,13.952998],[4.612479,4.505564,4.506011,4.499004,4.488177,24.671281,24.543685,49.117202],[1.388747,1.371746,1.376173,1.394480,1.392620,4.391766,4.405531,8.934749],null,[7.304855,7.190019,7.188852,7.203914,7.205226,25.194996,25.226617,50.271068],[5.511952,5.325429,5.385368,5.340174,5.338643,29.123709,29.113475,58.260084]],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"shared-os|merkle|lent":{"sizes":["1024","4096","16384","65536","262144","65536 x 32 B","1048576 x 32 B","1048576 x 16 B"],"unit":"GB/s","call":"throughput::hash_many_multithreaded","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/fn.hash_many_multithreaded.html","cases":false,"per":[262144,1048576,4194304,16777216,67108864,2097152,33554432,16777216],"what":"a tree","axis":"leaves (256 B each)","series":[null,null,null,null,null,null,[0.325224,0.276155,0.228229,0.272090,0.270158,0.536730,0.657545,1.110990],null,null,null,null,null,null,null],"before":[null,null,null,null,null,null,[0.325436,0.277898,0.222322,0.269101,0.271379,0.524662,0.647776,1.104676],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|many|busy":{"sizes":["256","1024 x 1 KiB"],"unit":"GB/s","call":"throughput::Pipeline","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/struct.Pipeline.html","cases":true,"per":[262144,1048576],"what":"a turn","axis":"messages open at once","series":[[0.937939,1.449370],[0.785796,0.819230],[2.826055,3.221742],[0.614071,0.751318],[0.791359,0.848858],[0.914351,1.449068],[0.694058,0.539034],[3.227679,3.474275],[0.786877,0.821439],[2.711105,2.924116],[1.118787,1.798447],[1.119677,1.811918],[4.123402,4.410458],[3.322347,3.562276]],"before":[null,null,null,[0.616079,0.723970],null,null,[0.677257,0.541928],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|many|idle":{"sizes":["256","1024 x 1 KiB"],"unit":"GB/s","call":"throughput::Pipeline","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/struct.Pipeline.html","cases":true,"per":[262144,1048576],"what":"a turn","axis":"messages open at once","series":[[0.755056,1.246341],[0.644207,0.727685],[2.678458,3.099060],[0.478850,0.513856],[0.654984,0.755850],[0.787417,1.255743],[0.429153,0.442127],[3.072453,3.376555],[0.654189,0.734719],[2.584553,2.827716],[0.968583,1.626801],[0.963529,1.624298],[3.972944,4.319342],[3.141244,3.468736]],"before":[null,null,null,[0.493834,0.489114],null,null,[0.426102,0.437201],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|many|brief":{"sizes":["256","1024 x 1 KiB"],"unit":"GB/s","call":"throughput::Pipeline","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/struct.Pipeline.html","cases":true,"per":[262144,1048576],"what":"a turn","axis":"messages open at once","series":[[0.749143,1.247215],[0.644302,0.725047],[2.651596,3.094061],[0.461303,0.513139],[0.644652,0.752139],[0.750637,1.250680],[0.508319,0.443701],[3.064569,3.364174],[0.667222,0.729934],[2.550888,2.822773],[0.965754,1.613116],[0.954247,1.617161],[3.958480,4.313747],[3.140068,3.460185]],"before":[null,null,null,[0.445127,0.482024],null,null,[0.466839,0.441892],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|one|receiving":{"sizes":["saturated","2 μs","20 μs"],"unit":"GB/s","call":"throughput::Pipeline::commit","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/struct.Pipeline.html#method.commit","cases":true,"per":[16777216,16777216,16777216],"what":"a message","axis":"arrival spacing","series":[[0.421672,0.438420,0.932527],[0.625559,0.643028,0.928544],[2.652786,2.638457,2.659325],[0.299974,0.332361,0.931662],[0.625827,0.643833,0.936333],[1.364710,1.370947,1.387773],[0.128415,0.130465,0.933554],[3.067146,3.060230,3.091127],[0.625621,0.637046,0.937492],[2.527082,2.531335,2.566288],[0.520609,0.519930,0.928830],[0.515789,0.528748,0.929887],[3.941156,3.942881,3.976897],[3.132752,3.134627,3.168212]],"before":[null,null,null,[0.302281,0.333309,0.925394],null,null,[0.127268,0.121949,0.936387],null,null,null,null,null,null,null],"cpu":[[0.422919,0.426360,0.435901],[0.626433,0.631112,0.632502],[2.650883,2.637665,2.636277],[0.300998,0.305052,0.316316],[0.626609,0.631240,0.634402],[9.223578,9.280083,9.120556],[0.455545,0.448225,0.514218],[3.064710,3.054738,3.058041],[0.626101,0.629239,0.633969],[2.524988,2.529474,2.535397],[0.521124,0.520533,0.531116],[0.516732,0.523161,0.530156],[3.937503,3.939168,3.940325],[3.128475,3.132511,3.134381]],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"shared-os|one|receiving":{"sizes":["saturated","2 μs","20 μs"],"unit":"GB/s","call":"throughput::Pipeline::commit","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/struct.Pipeline.html#method.commit","cases":true,"per":[16777216,16777216,16777216],"what":"a message","axis":"arrival spacing","series":[null,null,null,null,null,[1.919765,1.930195,1.957583],[0.226492,0.216420,0.930175],null,null,null,null,[0.521340,0.530028,0.931960],null,null],"before":[null,null,null,null,null,null,[0.192600,0.212751,0.931977],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|incremental|busy":{"sizes":["64 B","1 KiB","4 KiB"],"unit":"GB/s","call":"convenience::Hasher","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/convenience/struct.Hasher.html","cases":false,"per":[64,1024,4096],"what":"a message","axis":"message size","series":[[29.817708,3.263346,1.424154],[35.937500,2.742513,1.202393],[65.755208,8.308919,3.723145],[26.877170,4.193793,1.536730],[35.677083,2.840169,1.523844],[30.143229,3.271484,1.401774],[28.743490,3.222656,1.547919],[33.723958,5.371094,3.717041],[29.687500,2.620443,1.165771],[43.619792,5.102539,3.263346],[53.125000,5.664062,2.785238],[52.864583,5.590820,2.801514],[56.250000,7.169596,4.819743],[33.854167,5.460612,3.786214]],"before":[null,null,null,[27.973090,3.279622,1.629978],null,null,[30.523003,3.177897,1.576063],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|incremental|lent":{"sizes":["64 B","1 KiB","4 KiB"],"unit":"GB/s","call":"convenience::Hasher","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/convenience/struct.Hasher.html","cases":false,"per":[64,1024,4096],"what":"a message","axis":"message size","series":[[1.579012,1.092538,0.417191],[1.597357,0.654483,0.605092],[6.651439,2.825143,2.455282],[1.514783,1.073456,0.427530],[2.175034,0.685677,0.613022],[1.551294,1.086940,0.415349],[1.564376,1.075556,0.427033],[7.094969,3.254370,3.122116],[1.818115,0.666030,0.608843],[5.835037,2.707719,2.582622],[3.174664,1.436876,1.235296],[3.175441,1.442834,1.238270],[8.413204,4.178039,3.969123],[7.227641,3.327816,3.188307]],"before":[null,null,null,[1.508788,1.074501,0.428436],null,null,[1.561060,1.075669,0.428328],null,null,null,null,null,null,null],"cpu":[[1.636229,1.130959,0.431778],[1.656571,0.679174,0.627260],[6.898550,2.928212,2.544089],[1.563613,1.108864,0.441808],[2.252720,0.711711,0.635508],[1.609446,1.128208,0.431068],[1.615014,1.109876,0.441439],[7.364578,3.377764,3.232115],[1.886692,0.690875,0.631718],[6.047018,2.800465,2.669844],[3.292391,1.490638,1.282663],[3.288555,1.494229,1.283283],[8.731013,4.337351,4.119883],[7.493932,3.453062,3.309906]],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"shared-os|incremental|lent":{"sizes":["64 B","1 KiB","4 KiB"],"unit":"GB/s","call":"convenience::Hasher","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/convenience/struct.Hasher.html","cases":false,"per":[64,1024,4096],"what":"a message","axis":"message size","series":[null,null,null,null,null,[1.564661,1.091875,0.417831],[1.581336,1.078413,0.430445],null,null,null,null,[3.157500,1.448834,1.245473],null,null],"before":[null,null,null,null,null,null,[1.575019,1.079317,0.431049],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|keyed|piped":{"sizes":["64 B","4 KiB","1 MiB"],"unit":"GB/s","call":"throughput::Pipeline::message_with","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/struct.Pipeline.html#method.message_with","cases":false,"per":[64,4096,1048576],"what":"a message","axis":"message size","series":[[1.330307,0.409181,0.269932],null,null,[1.132269,0.412687,0.273173],null,[1.561838,0.415248,0.330349],[1.329019,0.138048,0.122356],null,null,null,[1.236271,0.557343,0.392890],null,null,null],"before":[null,null,null,[1.223928,0.414266,0.279504],null,null,[9.977637,0.183021,0.112567],null,null,null,null,null,null,null],"cpu":[[1.377837,0.423676,0.276656],null,null,[1.161597,0.419971,0.279509],null,[1.618774,0.430971,3.683508],[3.737011,0.788912,0.459357],null,null,null,[1.280006,0.573574,0.410235],null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"shared-os|keyed|piped":{"sizes":["64 B","4 KiB","1 MiB"],"unit":"GB/s","call":"throughput::Pipeline::message_with","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/struct.Pipeline.html#method.message_with","cases":false,"per":[64,4096,1048576],"what":"a message","axis":"message size","series":[null,null,null,null,null,[1.576890,0.418435,0.369394],[2.048079,0.186263,0.191533],null,null,null,null,null,null,null],"before":[null,null,null,null,null,null,[13.984362,0.272061,0.169981],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"solo|lent|piped":{"sizes":["64 B","4 KiB","1 MiB"],"unit":"GB/s","call":"throughput::Pipeline::lent","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/struct.Pipeline.html#method.lent","cases":false,"per":[64,4096,1048576],"what":"a message","axis":"message size","series":[[1.280213,0.399759,0.250228],null,null,[1.049491,0.400841,0.254154],null,[1.445107,0.404188,0.059974],[0.743698,0.052155,0.019453],null,null,null,[1.008513,0.550056,0.295597],[1.025234,0.601236,0.297022],null,null],"before":[null,null,null,[1.033595,0.403203,0.259178],null,null,[0.715035,0.051499,0.019882],null,null,null,null,null,null,null],"cpu":[[1.326571,0.413545,0.256965],null,null,[1.075642,0.409196,0.258833],null,[1.496223,0.419498,1.311725],[2.335303,0.966313,0.449189],null,null,null,[1.042919,0.565129,0.304932],[1.061757,0.638586,0.306438],null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"shared-os|lent|piped":{"sizes":["64 B","4 KiB","1 MiB"],"unit":"GB/s","call":"throughput::Pipeline::lent","doc":"https://servil-software-factory.github.io/BLAKE3/blake3_servil/throughput/struct.Pipeline.html#method.lent","cases":false,"per":[64,4096,1048576],"what":"a message","axis":"message size","series":[null,null,null,null,null,[1.460040,0.410376,0.073354],[0.767763,0.074197,0.041232],null,null,null,null,[1.040518,0.642832,0.299288],null,null],"before":[null,null,null,null,null,null,[0.778848,0.074721,0.043194],null,null,null,null,null,null,null],"cpu":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"energy":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cores":[null,null,null,null,null,null,null,null,null,null,null,null,null,null],"cpus":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]}},"about":"AMD Ryzen 9 3900X 12-Core Processor, 24 CPUs, windows11-26100 · 2026-12-28 · other programs busy in 3 of 1197 windows; times may be slower","details":[["bench-hashes","0.24.0+70970a7414b5bbb1f14db73138a764dd84d3da18",""],["BLAKE3-Servil in bench-hashes","0.21.0+b3-bcd9g9mgqs46jd7a562vmtgwztdn6hf5tzf1qprmzmjv2bm2y6ph.77d512d3331694007312f0e87c3eaecec7ee993d",""],["bench-hashes commit","github.com/servil-software-factory/bench-hashes at a1c33eabe7a44a03fc5b9665248eee66a53c3b7d (clean)","https://github.com/servil-software-factory/bench-hashes/tree/a1c33eabe7a44a03fc5b9665248eee66a53c3b7d"],["BLAKE3-Servil","blake3-servil (local checkout); source https://github.com/servil-software-factory/BLAKE3; branch HEAD; commit 77d512d3331694007312f0e87c3eaecec7ee993d; clean","https://github.com/servil-software-factory/BLAKE3/tree/77d512d3331694007312f0e87c3eaecec7ee993d"],["BLAKE3 official","blake3 1.8.7; crate archive SHA-256 6d9e454fc11f76977dc803893aff6304ed33d6a26efae8696573bea74baa27ae; source registry+https://github.com/rust-lang/crates.io-index",""],["SHA-256","sha2 0.11.3; crate archive SHA-256 820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c; source registry+https://github.com/rust-lang/crates.io-index",""],["SHA-1DC","sha1-checked 0.10.0; crate archive SHA-256 89f599ac0c323ebb1c6082821a54962b839832b03984598375bff3975b804423; source registry+https://github.com/rust-lang/crates.io-index",""],["SHA-256 ring","ring 0.17.14; crate archive SHA-256 a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7; source registry+https://github.com/rust-lang/crates.io-index",""],["BLAKE3 official mt","blake3 1.8.7; crate archive SHA-256 6d9e454fc11f76977dc803893aff6304ed33d6a26efae8696573bea74baa27ae; source registry+https://github.com/rust-lang/crates.io-index",""],["SHA3-256","sha3 0.11.0; crate archive SHA-256 be176f1a57ce4e3d31c1a166222d9768de5954f811601fb7ca06fc8203905ce1; source registry+https://github.com/rust-lang/crates.io-index",""],["SHA-256 VG","verified-garbage 0.1.0; source git+https://github.com/pyca/verified-garbage?rev=4d377d816f6d2920de6ba09db61921c40b7a46cc#4d377d816f6d2920de6ba09db61921c40b7a46cc",""],["SHA3-256 VG","verified-garbage 0.1.0; source git+https://github.com/pyca/verified-garbage?rev=4d377d816f6d2920de6ba09db61921c40b7a46cc#4d377d816f6d2920de6ba09db61921c40b7a46cc",""],["BLAKE3 commonware st","commonware-cryptography-blake3 2026.12.0; crate archive SHA-256 4633d27b53d9d5328a554b00308d2e39e78c01045958b777ae7f8a5257b6f8cb; source registry+https://github.com/rust-lang/crates.io-index",""],["BLAKE3 commonware mt","commonware-cryptography-blake3 2026.12.0; crate archive SHA-256 4633d27b53d9d5328a554b00308d2e39e78c01045958b777ae7f8a5257b6f8cb; source registry+https://github.com/rust-lang/crates.io-index",""],["SHA-256 commonware","commonware-cryptography-sha2 2026.12.0; crate archive SHA-256 f507eb702f6b4a402a1053e621ef4faa7292de84f11acc224194283ab3b03b46; source registry+https://github.com/rust-lang/crates.io-index",""],["SHA3-256 commonware","commonware-cryptography-keccak 2026.12.0; crate archive SHA-256 7a1e9226c67f97cb68708ae72904efe68714ad2d50f71adb0d136e80e060de48; source registry+https://github.com/rust-lang/crates.io-index",""],["Rust compiler","rustc 1.99.1 (58cf8f9c3 2026-10-13)",""],["C compiler","cc: cc: no version",""],["RUSTFLAGS","none",""],["Dependencies","blake3 69222b5e111e8c9f6ebc0b4bd3b8518096370ff36da46978344f78c5be34b8b4 of Cargo.lock",""],["Target","x86_64-pc-windows-msvc",""],["Measured","2026-12-28 10:56:17 UTC",""],["Machine","AMD Ryzen 9 3900X 12-Core Processor, 24 CPUs, windows11-26100",""],["Power","mains power, no battery",""],["Other programs","busy: other programs kept 0.05 CPUs busy on average, 1.22 in the busiest window; busy in 3 of 1197 windows (699.0-700.1 s, 700.1-701.6 s, 701.6-702.8 s)",""],["Idle states","not reported by this OS",""],["Effective idle states","not measured (no cstate_core counters readable here)",""],["Idle control","none (no cpuidle states the bench can switch off: run as root for the controlled cells)",""],["Shared placements","one cache: none; two caches: none; the OS places the copies",""],["Target features","cmpxchg16b,fxsr,sse,sse2,sse3",""],["Sample clock","QueryPerformanceCounter (monotonic hardware counter, no NTP slew)",""],["Clocks source","clocks 0.1.0; this repository's clocks/, at its commit",""],["CPU identity","model name: AMD Ryzen 9 3900X 12-Core Processor · cpuid: family 23 model 113 stepping 0",""],["Counts read overhead","not measured",""],["Contenders","every contender available on this machine",""],["Rounds","96",""],["Measuring thread","placed by the OS",""],["Sample sizes","from the calibration cache (sizes-ac9ebd3477f428e7.tsv), calibrated 2026-12-28 10:41:25 UTC; blake3-servil (local checkout); source https://github.com/servil-software-factory/BLAKE3; branch HEAD; commit 77d512d3331694007312f0e87c3eaecec7ee993d; clean",""],["Buffers owned","where a contender makes the same calls as with buffers lent, one measurement, shown in both rows",""],["Nonstop train","100 ms warm-up, 6 samples a visit",""],["Points","32 B,64 B,100 B,128 B,256 B,512 B,1 KiB,1536 B,2 KiB,2304 B,3 KiB,3839 B,4 KiB,4470 B,7935 B,8 KiB,16 KiB,32 KiB,64 KiB,128 KiB,256 KiB,512 KiB,1 MiB,2 MiB,3 MiB,4 MiB,8 MiB,32 MiB,64 MiB,128 MiB,1,2,3,4,6,8,12,16,24,32,48,64,128,256,512,1024,2048,4096,8192,16384,32768,65536,131072,262144,4,16,64,256,32 B,64 B,100 B,128 B,256 B,512 B,1 KiB,1536 B,2 KiB,2304 B,3 KiB,3839 B,4 KiB,4470 B,7935 B,8 KiB,16 KiB,32 KiB,64 KiB,128 KiB,256 KiB,512 KiB,1 MiB,2 MiB,3 MiB,4 MiB,8 MiB,32 MiB,64 MiB,128 MiB,1,2,3,4,6,8,12,16,24,32,48,64,128,256,512,1024,2048,4096,8192,16384,32768,65536,131072,262144,32 B,64 B,100 B,128 B,256 B,512 B,1 KiB,1536 B,2 KiB,2304 B,3 KiB,3839 B,4 KiB,4470 B,7935 B,8 KiB,16 KiB,32 KiB,64 KiB,128 KiB,256 KiB,512 KiB,1 MiB,2 MiB,3 MiB,4 MiB,8 MiB,32 MiB,64 MiB,128 MiB,1,2,3,4,6,8,12,16,24,32,48,64,128,256,512,1024,2048,4096,8192,16384,32768,65536,131072,262144,32 B,64 B,100 B,128 B,256 B,512 B,1 KiB,1500 B,3839 B,4 KiB,16 KiB,64 KiB,256 KiB,1 MiB,4 MiB,16 MiB,64 MiB,16,64,256,1024,4096,16384,65536,32 B,64 B,100 B,128 B,256 B,512 B,1 KiB,1500 B,3839 B,4 KiB,16 KiB,64 KiB,256 KiB,1 MiB,4 MiB,16 MiB,64 MiB,256,git objects,Nix files,mixed files (partial tails),16,64,256,1024,4096,16384,65536,git objects,Nix files,mixed files (partial tails),1024,4096,16384,65536,262144,65536 x 32 B,1048576 x 32 B,1048576 x 16 B,256,1024 x 1 KiB,256,1024 x 1 KiB,256,1024 x 1 KiB,saturated,2 μs,20 μs,64 B,1 KiB,4 KiB,64 B,1 KiB,4 KiB,64 B,4 KiB,1 MiB,64 B,4 KiB,1 MiB",""],["Receive trace","16777216 B per message; fragment cycle 1448, 4096, 16384, 65536 B; arrival spacing saturated: 0 ns, 2 μs: 2000 ns, 20 μs: 20000 ns; deadlines fixed from the first arrival, independent of consumer work; receiving through finalization timed together",""],["Beside","BLAKE3-Servil's rows are a check's 3 paired runs joined; the other contenders' are a full run's",""],["Samples","bench-hashes.samples.tsv","bench-hashes.samples.tsv"]],"run":"bench-hashes 0.24.0, BLAKE3-Servil 0.21.0+b3-bcd9g9mgqs46jd7a562vmtgwztdn6hf5tzf1qprmzmjv2bm2y6ph.77d512d3331694007312f0e87c3eaecec7ee993d","before":["bench-hashes 0.24.0, BLAKE3-Servil 0.20.0+5d7c17810c5c5d1cd4ccf6d8df2e6f29d504d822","2026-12-28 · the machine quiet"]}];
+/* A library's multi-threaded form wears its single-threaded form's colour
+   as a double line: the colour, a white core along it (Zooko, October 24).
+   `rest` is the line's other attributes (dashes, caps, opacity). */
+function line(S, i, points, width, rest = "") {
+  const one = (stroke, w) => `<polyline points="${points}" fill="none" stroke="${stroke}" stroke-width="${w}" ${rest}/>`;
+  return S.striped && S.striped[i] ? one(S.colors[i], width + 1.6) + one("#fff", Math.max(0.8, width * 0.55)) : one(S.colors[i], width);
+}
+/* A dot: filled for a single-threaded form, a ring for a multi-threaded one. */
+function dot(S, i, cx, cy, r) {
+  return S.striped && S.striped[i] ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff" stroke="${S.colors[i]}" stroke-width="1.8"/>` : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${S.colors[i]}"/>`;
+}
+/* A swatch's background: the colour, or its stripes. */
+function swatch(S, i) {
+  const c = S.colors[i];
+  return S.striped && S.striped[i] ? `repeating-linear-gradient(135deg, ${c} 0 2px, #fff 2px 3.5px)` : c;
+}
+function glyph(kind, size = 20, color = "#4b5563") {
+  const r = (x, y, w, h, o = 1) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.2" fill="${color}" opacity="${o}"/>`;
+  const g = {
+    one: r(2, 8, 18, 6),
+    keyed: `<circle cx="7" cy="11" r="4" fill="none" stroke="${color}" stroke-width="2"/><path d="M11 11 h9 M16 11 v3 M19 11 v4" stroke="${color}" stroke-width="2" fill="none" stroke-linecap="round"/>`,
+    incremental: r(5, 8, 12, 6) + `<path d="M4 4 H1 V18 H4 M18 4 H21 V18 H18" stroke="${color}" stroke-width="1.5" fill="none"/>`,
+    batch: [0, 1, 2].map(j => r(7, 2 + j * 6.5, 8, 5)).join(""),
+    long: [0, 1, 2].map(j => r(2, 2 + j * 6.5, 18, 5)).join(""),
+    many: [0, 1, 2].map(j => r(1 + j * 2, 3 + j * 6, 8 + (j % 2) * 6, 4)).join(""),
+    coll: [[1, 3, 6], [9, 3, 11], [1, 10, 14], [17, 10, 4], [1, 17, 9], [12, 17, 9]].map(([x, y, w]) => r(x, y, w, 4)).join(""),
+    merkle: `<path d="M11 4 L6 10 M11 4 L16 10 M6 10 L3.5 16 M6 10 L8.5 16 M16 10 L13.5 16 M16 10 L18.5 16" stroke="${color}" stroke-width="1.4" fill="none"/><circle cx="11" cy="3.5" r="2.2" fill="${color}"/><circle cx="6" cy="10" r="1.8" fill="${color}"/><circle cx="16" cy="10" r="1.8" fill="${color}"/>` + [1.5, 6.5, 11.5, 16.5].map(x => r(x, 16, 4, 4)).join(""),
+    outb: r(1, 15, 20, 5) + `<path d="M11 13 V9 M5 13 V10 H17 V13 M11 9 V4" stroke="${color}" stroke-width="1.6" fill="none"/>` + `<circle cx="11" cy="3.5" r="2.2" fill="${color}"/>`,
+    busy: `<circle cx="11" cy="11" r="4" fill="none" stroke="${color}" stroke-width="2.5"/>` + [0, 45, 90, 135, 180, 225, 270, 315].map(a => `<rect x="10" y="2" width="2" height="4" fill="${color}" transform="rotate(${a} 11 11)"/>`).join(""),
+    idle: `<path d="M14 3 a8 8 0 1 0 5 13 a6.5 6.5 0 1 1 -5 -13 z" fill="${color}"/>`,
+    receiving: [1, 8, 15].map(x => r(x, 4, 5, 4)).join("") + `<circle cx="11" cy="15" r="5" fill="none" stroke="${color}" stroke-width="1.5"/><path d="M11 15 v-3 m0 3 h3" stroke="${color}" stroke-width="1.5"/>`,
+    brief: `<circle cx="11" cy="11" r="7.5" fill="none" stroke="${color}" stroke-width="2"/><path d="M11 11 V6 M11 11 L14.5 13" stroke="${color}" stroke-width="2" fill="none" stroke-linecap="round"/>`,
+    controlled: `<path d="M14 3 a8 8 0 1 0 5 13 a6.5 6.5 0 1 1 -5 -13 z" fill="none" stroke="${color}" stroke-width="1.6"/>`,
+    lent: r(1, 7, 7, 8) + `<path d="M10 11 h6 M14 11 l-2.5 -2.5 M14 11 l-2.5 2.5" stroke="${color}" stroke-width="1.8" fill="none" stroke-linecap="round"/><rect x="17" y="7" width="4" height="8" rx="1" fill="none" stroke="${color}" stroke-width="1.5"/>`,
+    piped: [0, 1, 2].map(j => r(1 + j * 7, 8, 5.5, 6, 1 - j * .3)).join("") + `<path d="M2 18 h18 m-3 -2.5 l3 2.5 l-3 2.5" stroke="${color}" stroke-width="1.5" fill="none" stroke-linecap="round"/>`,
+    solo: `<circle cx="11" cy="6" r="3.5" fill="${color}"/><path d="M4.5 20 a6.5 6.5 0 0 1 13 0 z" fill="${color}"/>`,
+    shared: `<circle cx="7" cy="7" r="3" fill="${color}"/><path d="M1.5 20 a5.5 5.5 0 0 1 11 0 z" fill="${color}"/><circle cx="15.5" cy="7" r="3" fill="${color}"/><path d="M10 20 a5.5 5.5 0 0 1 11 0 z" fill="${color}"/>`,
+    file: `<path d="M5 2 h8 l5 5 v13 h-13 z" fill="none" stroke="${color}" stroke-width="1.8"/><path d="M13 2 v5 h5" fill="none" stroke="${color}" stroke-width="1.5"/>`,
+    tree: `<path d="M3 3 h6 l2 2 h8 v13 h-16 z" fill="none" stroke="${color}" stroke-width="1.8"/>` + r(6, 9, 10, 2) + r(6, 13, 7, 2),
+    cached: r(3, 4, 16, 14) + [6, 10, 14].map(x => `<rect x="${x}" y="1" width="1.6" height="3" fill="${color}"/><rect x="${x}" y="18" width="1.6" height="3" fill="${color}"/>`).join(""),
+    storage: `<ellipse cx="11" cy="5" rx="8" ry="3" fill="none" stroke="${color}" stroke-width="1.8"/><path d="M3 5 v12 a8 3 0 0 0 16 0 v-12" fill="none" stroke="${color}" stroke-width="1.8"/>`,
+  }[kind] || "";
+  return `<svg width="${size}" height="${size}" viewBox="0 0 22 22">${g}</svg>`;
+}
+/* One rate axis for the whole page: every chart of every section, every
+   contender and measure, so a line's height reads the same everywhere,
+   whatever is set aside, and one chart's level compares with another's. */
+let AXIS = null;
+function axisOf() {
+  if (!AXIS) {
+    /* Over the measures shown: a hidden one (energy's joules) would stretch the scale. */
+    const lines = c => [].concat(MEASURES.wall ? c.series.concat(c.before) : [], MEASURES.cpu ? c.cpu : [], MEASURES.energy ? c.energy : []);
+    const vals = SECTIONS.flatMap(S => Object.values(S.cells).flatMap(c => lines(c).filter(Boolean).flat())).filter(v => v).map(shown);
+    AXIS = [Math.log(Math.min(...vals)) - 0.1, Math.log(Math.max(...vals)) + 0.1];
+  }
+  return AXIS;
+}
+/* A row's shared axis: the page's one scale at the cards' height, its
+   powers of ten named once for the row (each card's faint lines meet them). */
+function rowAxis() {
+  const [lo, hi] = axisOf(), h = 94, T = 8, B = 14;
+  const y = v => h - B - (Math.log(v) - lo) / (hi - lo) * (h - T - B);
+  let s = `<svg width="38" height="${h}">`;
+  for (let e = Math.ceil(lo / Math.LN10); e <= Math.floor(hi / Math.LN10); e++) {
+    s += `<line x1="32" x2="38" y1="${y(10 ** e)}" y2="${y(10 ** e)}" stroke="#d6d2cb"/>`;
+    s += `<text x="30" y="${y(10 ** e) + 3}" font-size="9.5" fill="#4b5563" text-anchor="end">${+(10 ** e).toPrecision(1)}</text>`;
+  }
+  return s + "</svg>";
+}
+/* One chart's lines use the page's vertical log scale; horizontal positions follow the tested input order. */
+/* How many times one figure is another, in plain digits to two significant
+   figures: ×1.5, ×15, ×150, ×1,500 (toPrecision alone writes ×1.5e+2 from
+   100 up, which readers took for 1,500). */
+function timesText(r) {
+  return "×" + Number(r.toPrecision(2)).toLocaleString("en-US", { maximumFractionDigits: 1 });
+}
+/* The duel at point k of chart c: BLAKE3-Servil (the faster of its forms
+   shown) against its strongest rival (the fastest other shown), as the
+   overview's brackets (Zooko, October 24): {r, w, a, b}, the factor, the
+   winner's index, servil's and the rival's times; null without both. */
+function duel(S, c, live, k) {
+  const best = is => is.filter(i => c.series[i][k]).reduce((m, i) => (m < 0 || c.series[i][k] < c.series[m][k] ? i : m), -1);
+  const ours = best(live.filter(i => S.ours[i])), rival = best(live.filter(i => !S.ours[i]));
+  if (ours < 0 || rival < 0) return null;
+  const [a, b] = [c.series[ours][k], c.series[rival][k]];
+  return { r: Math.max(a, b) / Math.min(a, b), w: a <= b ? ours : rival, a, b };
+}
+function spanText(S, c, live, k) {
+  const d = duel(S, c, live, k);
+  return d ? timesText(d.r) : null;
+}
+/* The right margin a chart's last span label needs: the bracket's offset,
+   the gap, and the label at about 0.62 em a character (bold digits), so a
+   long one (×1,500) is never cut off at the chart's edge. */
+function spanRoom(S, c, live, axes) {
+  const label = spanText(S, c, live, c.sizes.length - 1);
+  return label ? (axes ? 12 : 8) + 3 + Math.ceil(label.length * (axes ? 12 : 10) * 0.62) + 4 : 0;
+}
+function draw(S, c, w, h, axes) {
+  const live = c.series.map((s, i) => s && S.shownNow[i] ? i : -1).filter(i => i >= 0);
+  const [lo, hi] = axisOf();
+  const ticks = [];
+  if (axes) {
+    const onNow = ["wall", "cpu", "energy"].filter(m => MEASURES[m]);
+    const unit = onNow.length === 1 && onNow[0] === "wall" ? (SHOW.cost ? " ns/B" : " GB/s") : "";
+    for (let e = Math.floor(Math.log10(Math.exp(lo))) - 1; e <= Math.ceil(Math.log10(Math.exp(hi))); e++) for (const m of [1, 2, 5]) {
+      const v = m * 10 ** e; if (Math.log(v) >= lo && Math.log(v) <= hi) ticks.push([v, `${+v.toPrecision(2)}${unit}`]);
+    }
+  }
+  /* Measure the actual tick strings in their SVG font; the remaining gutter
+     holds the vertical unit label and the gap to the ticks. */
+  let labelWidth = 0;
+  if (axes) {
+    const context = document.createElement("canvas").getContext("2d");
+    context.font = `11px ${getComputedStyle(document.body).fontFamily}`;
+    labelWidth = Math.max(0, ...ticks.map(([, label]) => context.measureText(label).width));
+  }
+  const n = c.sizes.length, L = axes ? Math.ceil(labelWidth) + 32 : 8, R = Math.max(axes ? 52 : 34, spanRoom(S, c, live, axes)), T = axes ? 16 : 8, B = axes ? (c.cases ? 84 : 62) : 14;
+  /* Sizes run edge to edge; separate cases sit in the middles of equal slots. */
+  const x = k => n === 1 || c.cases ? L + (k + 0.5) * (w - L - R) / n : L + k * (w - L - R) / (n - 1);
+  const y = v => h - B - (Math.log(v) - lo) / (hi - lo) * (h - T - B);
+  let s = `<svg width="${w}" height="${h}">`;
+  /* Every chart shares the page's log scale: faint lines at each power of
+     ten, labelled small, show it in equal steps per factor of ten. */
+  if (!axes) for (let e = Math.ceil(lo / Math.LN10); e <= Math.floor(hi / Math.LN10); e++) {
+    s += `<line x1="0" x2="${w}" y1="${y(10 ** e)}" y2="${y(10 ** e)}" stroke="#e7e5e0"/>`;
+  }
+  if (axes) {
+    for (const [v, label] of ticks) {
+      s += `<line x1="${L}" x2="${w - R}" y1="${y(v)}" y2="${y(v)}" stroke="#f3f4f6"/><text x="${L - 6}" y="${y(v) + 4}" font-size="11" fill="#6b7280" text-anchor="end">${label}</text>`;
+    }
+    /* Units stay beside the plot; the persistent measure bar names the log scale and direction. */
+    /* The axis names every selected measure: solid, dotted, dashed. */
+    /* The unit of every measure shown, in one short phrase (the chips say which line is which). */
+    const M = MEASURES, on = ["wall", "cpu", "energy"].filter(m => M[m]);
+    const title0 = on.length === 1 && on[0] === "wall" && !SHOW.cost ? "gigabytes per second"
+      : SHOW.cost ? on.map(m => ({ wall: "ns", cpu: "CPU ns", energy: "nJ" })[m]).join(" / ") + " per byte" : "GB per " + on.map(m => ({ wall: "second", cpu: "CPU second", energy: "joule" })[m]).join(" / ");
+    const mid = (T + h - B) / 2;
+    s += `<text x="14" y="${mid}" font-size="11" fill="#6b7280" transform="rotate(-90 14 ${mid})" text-anchor="middle">${title0}</text>`;
+    /* As many size labels as fit, about 48 px each. */
+    const every = Math.max(1, Math.ceil(n * 48 / (w - L - R)));
+    /* Case labels wrap to the width of their slot, so neighbours never overlap. */
+    const slot = (w - L - R) / Math.max(n, 1), chars = Math.max(6, Math.floor(slot / 6.2));
+    const wrap = lab => lab.split(" ").reduce((lines, word) => { const last = lines[lines.length - 1]; if (last && (last + " " + word).length <= chars) lines[lines.length - 1] = last + " " + word; else lines.push(word); return lines; }, []);
+    s += `<text x="${(L + w - R) / 2}" y="${h - 8}" font-size="11" fill="#6b7280" text-anchor="middle">${c.axis}</text>`;
+    c.sizes.forEach((lab, k) => { if (c.cases || k % every === 0 || k === n - 1) s += `<text x="${x(k)}" y="${h - B + 16}" font-size="11" fill="#6b7280" text-anchor="middle">${(c.cases ? wrap(lab) : [lab]).map((t, j) => `<tspan x="${x(k)}" dy="${j ? 13 : 0}">${t}</tspan>`).join("")}</text>`; });
+    s += `<line class="cursor" x1="0" x2="0" y1="${T}" y2="${h - B}" stroke="#9ca3af" stroke-dasharray="3 3" visibility="hidden"/>`;
+  }
+  /* An earlier run beside this one: its lines dashed and pale, under the run's own. */
+  if (S.besideNow) for (const i of live) {
+    const was = c.before[i]; if (!was) continue;
+    const pts = was.map((v, k) => v ? [x(k), y(shown(v))] : null);
+    if (!(pts.filter(Boolean).length === 1 || c.cases)) {
+      let run = [];
+      for (const p of pts.concat([null])) {
+        if (p) { run.push(p); continue; }
+        if (run.length > 1) s += line(S, i, run.map(p => p.map(q => q.toFixed(1)).join(",")).join(" "), axes ? 2 : 1.3, `stroke-opacity=".55" stroke-dasharray="4 3"`);
+        run = [];
+      }
+    }
+    if (pts.length <= 3 || c.cases) s += pts.filter(Boolean).map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="${axes ? 5 : 3}" fill="none" stroke="${S.colors[i]}" stroke-opacity=".7" stroke-width="1.5"/>`).join("");
+  }
+  /* CPU time (the processor time a unit took, all the program's threads)
+     dotted; energy (the CPU package's, a unit's share) dashed. */
+  for (const [m, dash, cap] of [["cpu", `0.1 ${axes ? 4 : 3}`, "round"], ["energy", axes ? "7 4" : "5 3", "butt"]]) if (MEASURES[m]) for (const i of live) {
+    const values = c[m][i]; if (!values) continue;
+    const pts = values.map((v, k) => v ? [x(k), y(shown(v))] : null);
+    let run = [];
+    for (const p of pts.concat([null])) {
+      if (p) { run.push(p); continue; }
+      if (run.length > 1 && !c.cases) s += line(S, i, run.map(p => p.map(q => q.toFixed(1)).join(",")).join(" "), axes ? (m === "cpu" ? 2.6 : 2) : (m === "cpu" ? 1.8 : 1.4), `stroke-dasharray="${dash}" stroke-linecap="${cap}"`);
+      run = [];
+    }
+    if (pts.length <= 3 || c.cases) s += pts.filter(Boolean).map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="${axes ? 4 : 2.5}" fill="#fff" stroke="${S.colors[i]}" stroke-width="1.6" stroke-dasharray="${m === "cpu" ? "1.5 1.5" : "3 1.5"}"/>`).join("");
+  }
+  /* Dots after every line, the fastest at each point drawn last, on top:
+     where two overlap, the faster one shows. */
+  const dots = [];
+  if (MEASURES.wall) for (const i of live) {
+    const pts = c.series[i].map((v, k) => [x(k), y(shown(v))]);
+    s += pts.length === 1 || c.cases ? "" : line(S, i, pts.map(p => p.map(q => q.toFixed(1)).join(",")).join(" "), axes ? 2.2 : 1.5);
+    if (pts.length <= 3 || c.cases) dots.push(...pts.map((p, k) => [1 / c.series[i][k], dot(S, i, p[0], p[1], axes ? 5 : 3)]));
+  }
+  /* Slowest first, fastest last: where dots overlap, the fastest shows. */
+  s += dots.sort((a, b) => a[0] - b[0]).map(d => d[1]).join("");
+  /* A small chart's span: at its last point, a bracket from the worst line
+     shown to the best, and how many times better the best is. */
+  /* The bracket: servil's line to its strongest rival's, the factor in
+     the winner's colour, at a chart's last point, and in an opened chart
+     of separate cases at every case. */
+  if (MEASURES.wall) {
+    const at = axes && c.cases ? [...Array(n).keys()] : [n - 1];
+    for (const k of at) {
+      const d = duel(S, c, live, k);
+      if (!d) continue;
+      const y1 = y(shown(d.a)), y2 = y(shown(d.b));
+      const bx = x(k) + (axes ? 12 : 8), fs = axes ? 12 : 10;
+      s += `<path d="M${bx - 3} ${y1} H${bx} V${y2} H${bx - 3}" fill="none" stroke="#6b7280" stroke-width="1"/><text x="${bx + 3}" y="${(y1 + y2) / 2 + fs / 3}" font-size="${fs}" font-weight="700" fill="${S.colors[d.w]}">${timesText(d.r)}</text>`;
+    }
+  }
+  if (!axes) s += `<line class="cursor" x1="0" x2="0" y1="${T}" y2="${h - B}" stroke="#9ca3af" stroke-dasharray="3 3" visibility="hidden"/>`;
+  return { svg: s + "</svg>", x, n, L, R, w };
+}
+/* The page is narrow (a phone): grids scale to fit, charts open across it. */
+/* The viewport's client dimensions: a mobile browser can enlarge innerWidth
+   and innerHeight for overflowing content while the visible viewport stays smaller. */
+const screenWidth = () => document.documentElement.clientWidth;
+const screenHeight = () => document.documentElement.clientHeight;
+const narrow = () => screenWidth() < 1000;
+let GRIDS = [];
+function fitGrids() {
+  for (const g of GRIDS) {
+    g.style.zoom = 1;
+    g.style.zoom = narrow() ? Math.min(1, (screenWidth() - 20) / g.scrollWidth) : 1;
+  }
+}
+window.addEventListener("resize", () => { const was = OPEN; render(); if (was) { OPEN = was; reopen(); } });
+/* What the lines measure, for the whole page: wall-clock time by default. */
+const MEASURES = { wall: true, cpu: false, energy: false };
+/* What a line's height is: a rate (bytes per second, higher is faster) by
+   default, or a cost (nanoseconds per byte, lower is faster). */
+const SHOW = { cost: false };
+const shown = nsPerByte => SHOW.cost ? nsPerByte : 1 / nsPerByte;
+/* The chart open now (its cell's key), so a chip that redraws the page keeps it open. */
+let OPEN = null;
+let CLOSE_ZOOM = null;
+/* Prevent replaceState writes while applying an incoming URL fragment. */
+let RESTORING = false;
+let SCROLL_TIMER = null;
+let LAST_SCROLL_SYNC = 0;
+const keyOf = (S, i) => (S.keys && S.keys[i]) || S.names[i];
+const encVal = s => encodeURIComponent(s).replace(/%7C/gi, "|").replace(/%3A/gi, ":").replace(/%2C/gi, ",");
+/* Energy where any run counted it (a quiet machine's CPU package, solo cells). */
+const counted = m => SECTIONS.some(S => Object.values(S.cells).some(c => c[m].some(Boolean)));
+function encodeHash() {
+  const parts = [];
+  if (OPEN) parts.push("open=" + encVal(OPEN.startsWith("0:") ? OPEN.slice(2) : OPEN));
+  SECTIONS.forEach((S, si) => {
+    const now = S.shownNow || S.shown;
+    if (now.some((v, i) => Boolean(v) !== Boolean(S.shown[i]))) {
+      const picked = now.map((v, i) => v ? encVal(keyOf(S, i)) : null).filter(Boolean);
+      parts.push(`s${si}=${picked.join(",")}`);
+    }
+  });
+  if (!MEASURES.wall || MEASURES.cpu || MEASURES.energy) {
+    parts.push("m=" + ["wall", "cpu", "energy"].filter(k => MEASURES[k]).join(","));
+  }
+  if (SHOW.cost) parts.push("view=cost");
+  SECTIONS.forEach((S, si) => {
+    if (S.before[0] && S.besideNow === false) parts.push(`b${si}=0`);
+  });
+  const openRuns = SECTIONS.map((S, si) => S.runOpen ? String(si) : null).filter(Boolean);
+  if (openRuns.length) parts.push("run=" + openRuns.join(","));
+  const sy = Math.round(window.scrollY || 0), sx = Math.round(window.scrollX || 0);
+  if (sy > 0) parts.push("y=" + sy);
+  if (sx > 0) parts.push("x=" + sx);
+  return parts.length ? "#" + parts.join("&") : "";
+}
+function syncHash() {
+  if (RESTORING) return;
+  const next = encodeHash();
+  if (location.hash === next) return;
+  try { history.replaceState(null, "", next || (location.pathname + location.search)); } catch {}
+}
+function scheduleScrollHash() {
+  if (RESTORING) return;
+  const now = Date.now();
+  if (now - LAST_SCROLL_SYNC >= 100) {
+    LAST_SCROLL_SYNC = now;
+    if (SCROLL_TIMER) { clearTimeout(SCROLL_TIMER); SCROLL_TIMER = null; }
+    syncHash();
+    return;
+  }
+  if (!SCROLL_TIMER) {
+    SCROLL_TIMER = setTimeout(() => {
+      SCROLL_TIMER = null;
+      LAST_SCROLL_SYNC = Date.now();
+      syncHash();
+    }, 100 - (now - LAST_SCROLL_SYNC));
+  }
+}
+const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+function render() {
+  /* A redraw keeps the reader's place on the page. */
+  const sx = window.scrollX || 0, sy = window.scrollY || 0;
+  const root = document.getElementById("sections");
+  document.removeEventListener("keydown", window.onZoomKey || (() => {}));
+  document.getElementById("tip").style.display = "none";
+  root.style.minHeight = root.offsetHeight + "px"; root.innerHTML = ""; GRIDS = [];
+  /* A phone's opened chart lives outside the sections: it goes with them. */
+  document.querySelectorAll(".zoom.phone").forEach(z => z.remove());
+    /* What the lines measure: wall-clock time by default; CPU time where the
+     run recorded it; energy once the benchmark counts it. */
+  const measures = document.createElement("div"); measures.className = "measures";
+  /* First the view: a switch between a rate (higher is faster) and a cost
+     (lower is faster); then which lines, each named for what its height is. */
+  const sw = document.createElement("button"); sw.className = "switch" + (SHOW.cost ? " on" : "");
+  sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", SHOW.cost);
+  sw.title = SHOW.cost ? "Lines are costs, nanoseconds per byte: lower is better. Click to show rates (higher is better)." : "Lines are rates, bytes per second: higher is better. Click to show costs (lower is better).";
+  sw.innerHTML = `<span class="track"><span class="knob"></span></span><span class="dir">${SHOW.cost ? "↓ lower is better" : "↑ higher is better"}<span class="scale">, vertical log scale</span></span>`;
+  sw.onclick = () => { SHOW.cost = !SHOW.cost; AXIS = null; render(); reopen(); syncHash(); };
+  measures.append(sw, "·");
+  const icon = m => `<svg width="20" height="10"><line x1="2" x2="18" y1="5" y2="5" stroke="currentColor" stroke-width="${m === "cpu" ? 2.2 : 1.8}" ${m === "cpu" ? 'stroke-dasharray="0.1 3.5" stroke-linecap="round"' : m === "energy" ? 'stroke-dasharray="5 3"' : ""}/></svg>`;
+  const lines = SHOW.cost
+    ? [["wall", "wall-clock ns per byte", false, "Nanoseconds the program waits per byte hashed."], ["cpu", "CPU ns per byte", true, "Nanoseconds of processor time per byte hashed, every thread of the program summed: what the hash costs the machine."], ["energy", "nJ per byte", false, "Nanojoules the CPU package used per byte hashed (solo cells; the whole package's, on a quiet machine)."]]
+    : [["wall", "GB per wall-clock second", false, "Bytes hashed per second the program waits."], ["cpu", "GB per CPU second", true, "Bytes hashed per second of processor time, every thread of the program summed: higher is cheaper for the machine. A hash on one thread draws both lines together."], ["energy", "GB per joule", false, "Bytes hashed per joule the CPU package used (solo cells; the whole package's, on a quiet machine): higher is cheaper."]];
+  for (const [m, label, dots, why] of lines) {
+    const b = document.createElement("button"); b.innerHTML = icon(m) + label; b.title = why;
+    if (m !== "wall" && !counted(m)) { b.disabled = true; b.classList.add("off"); b.title = `This run counted no ${m === "cpu" ? "CPU time" : "energy"}.`; }
+    else {
+      if (!MEASURES[m]) b.classList.add("off");
+      b.onclick = () => { MEASURES[m] = !MEASURES[m]; AXIS = null; render(); reopen(); syncHash(); };
+    }
+    measures.appendChild(b);
+  }
+  root.appendChild(measures);
+  /* The names stick just under the panel, whatever its height (it wraps on a phone). */
+  requestAnimationFrame(() => document.documentElement.style.setProperty("--bar", measures.offsetHeight + "px"));
+
+  SECTIONS.forEach((S, si) => {
+    S.shownNow = S.shownNow || S.shown.slice();
+    if (S.besideNow === undefined) S.besideNow = !!S.before[0];
+    if (S.runOpen === undefined) S.runOpen = false;
+    const box = document.createElement("div");
+    const rows = S.details.map(([k, v, a]) => `<dt>${esc(k)}</dt><dd>${a ? `<a href="${esc(a)}">${esc(v)}</a>` : esc(v)}</dd>`).join("");
+    const vs = S.before[0] ? `<p class="about">Solid lines: ${esc(S.run)}. Dashed lines: ${esc(S.before[0])}, ${esc(S.before[1])}.</p>` : "";
+    box.innerHTML = `<h2>${S.title}</h2><p class="about">${esc(S.about)}</p>${vs}<details class="run"${S.runOpen ? " open" : ""}><summary>About this run</summary><dl>${rows}</dl></details>`;
+    const det = box.querySelector("details.run");
+    det.addEventListener("toggle", () => {
+      if (RESTORING || det.open === Boolean(S.runOpen)) return;
+      S.runOpen = det.open;
+      syncHash();
+    });
+    const legend = document.createElement("div"); legend.className = "legend";
+    S.names.forEach((nm, i) => {
+      const b = document.createElement("button"); b.textContent = nm; b.style.setProperty("--c", swatch(S, i));
+      if (!S.shownNow[i]) b.classList.add("off");
+      b.onclick = () => { S.shownNow[i] = !S.shownNow[i]; render(); reopen(); syncHash(); };
+      legend.appendChild(b);
+    });
+    /* The earlier run beside this one: a chip that hides or shows its dashed lines. */
+    if (S.before[0]) {
+      const b = document.createElement("button"); b.className = "beside" + (S.besideNow ? "" : " off");
+      b.innerHTML = `<svg width="22" height="10"><line x1="1" x2="21" y1="5" y2="5" stroke="#6b7280" stroke-dasharray="4 3" stroke-width="1.6"/></svg> ${esc(S.before[0])}`;
+      b.title = S.before[1];
+      b.onclick = () => { S.besideNow = !S.besideNow; render(); reopen(); syncHash(); };
+      legend.appendChild(b);
+    }
+    box.appendChild(legend);
+    // The layers this run measured (a placement the machine lacks has no cells).
+    const layers = S.layers.filter(([layer]) => Object.keys(S.cells).some(k => k.startsWith(layer + "|")));
+    for (const [layer, lname, lnote] of layers) {
+      if (layers.length > 1) {
+        const lay = document.createElement("div");
+        lay.className = "layer";
+        // The two shared placements share the two-figures glyph.
+        lay.innerHTML = glyph(layer.startsWith("shared") ? "shared" : layer, 18) + lname + `<span class="means">${lnote}</span>`;
+        lay.onclick = () => lay.classList.toggle("show");
+        box.appendChild(lay);
+      }
+      // The layer's own rows: a row no column of this layer measures is
+      // left out. Its columns are every layer's, each at its place, so a
+      // column reads down through the layers; one this layer doesn't
+      // measure is a blank track, no box (two programs at once run the
+      // nonstop calls alone, under the solo layer's nonstop columns).
+      const has = (r, c) => S.cells[`${layer}|${r}|${c}`];
+      const cols = S.cols.filter(([c]) => S.layers.some(([l]) => S.rows.some(([r]) => S.cells[`${l}|${r}|${c}`])));
+      const here = c => S.rows.some(([r]) => has(r, c));
+      const rows = S.rows.filter(([r]) => cols.some(([c]) => has(r, c)));
+      const g = document.createElement("div"); g.className = "grid"; g.style.setProperty("--cols", cols.length); box.appendChild(g);
+      GRIDS.push(g);
+      g.appendChild(document.createElement("div"));
+      g.appendChild(document.createElement("div"));
+      for (const [c, cname, cmeans] of cols) {
+        if (!here(c)) { const gap = document.createElement("div"); gap.className = "gap"; g.appendChild(gap); continue; }
+        const h = document.createElement("div"); h.className = "h";
+        h.innerHTML = glyph(c) + cname + `<span class="means">${cmeans}</span>`; h.dataset.key = "col:" + c; h.onclick = () => h.classList.toggle("show"); g.appendChild(h);
+      }
+      for (const [r, rname, rmeans] of rows) {
+        const h = document.createElement("div"); h.className = "h row";
+        h.innerHTML = glyph(r) + `<span>${rname}</span><span class="means">${rmeans}</span>`; h.dataset.key = "row:" + r; h.onclick = () => h.classList.toggle("show"); g.appendChild(h);
+        const ax = document.createElement("div"); ax.className = "axis-cell"; ax.innerHTML = rowAxis(); g.appendChild(ax);
+        for (const [c] of cols) {
+          if (!here(c)) { const gap = document.createElement("div"); gap.className = "gap"; g.appendChild(gap); continue; }
+          const cell = document.createElement("div"); cell.className = "cell";
+          const key = `${layer}|${r}|${c}`, q = S.cells[key];
+          if (q) {
+            const nothing = (MEASURES.wall || MEASURES.cpu || MEASURES.energy) && !MEASURES.wall && !(MEASURES.cpu && q.cpu.some(Boolean)) && !(MEASURES.energy && q.energy.some(Boolean));
+            const d = draw(S, q, 208, 94, false);
+            cell.innerHTML = d.svg + (nothing ? `<span class="note">nothing selected is recorded for this way of calling</span>` : "") + `<span class="call"><a class="doc" href="${q.doc}" target="_blank" title="${q.call}: its documentation">${q.call.split("::").pop()}</a></span>`;
+            if (!nothing) hoverTip(cell, S, q, d);
+            cell.querySelector("a.doc").onclick = e => e.stopPropagation();
+            cell.dataset.key = si + ":" + key;
+            cell.onclick = () => open(S, g, cell, q, r, c, layer);
+          } else {
+            cell.classList.add("empty");
+          }
+          g.appendChild(cell);
+        }
+      }
+    }
+    root.appendChild(box);
+  });
+  fitGrids();
+  if (!RESTORING) {
+    window.scrollTo(sx, sy);
+    requestAnimationFrame(() => window.scrollTo(sx, sy));
+  }
+}
+function tipHTML(S, q, k) {
+  const M = MEASURES;
+  const rows = q.series.map((s, i) => s && S.shownNow[i] ? [i, 1 / s[k], s[k]] : null).filter(Boolean).sort((a, b) => b[1] - a[1]);
+  /* Beside an earlier run: its rate, and how many times faster the run is. */
+  const was = i => { const v = S.besideNow && q.before[i] && q.before[i][k]; return v ? ` <span class="was">(before: ${(1 / v).toPrecision(3)}; now ×${(v / q.series[i][k]).toFixed(2)})</span>` : ""; };
+  const time = ns => ns >= 1e6 ? (ns / 1e6).toPrecision(3) + " ms" : ns >= 1e3 ? (ns / 1e3).toPrecision(3) + " μs" : ns.toPrecision(3) + " ns";
+  const cpuOf = i => { const v = q.cpu[i] && q.cpu[i][k]; return v ? `${M.wall ? "; " : ""}CPU ${SHOW.cost ? v.toPrecision(3) + " ns/B · " : ""}${time(v * q.per[k])} ${q.what}` : M.wall ? "" : "no CPU time recorded"; };
+  const energyOf = i => { const v = q.energy[i] && q.energy[i][k]; if (!v) return ""; const nj = v * q.per[k]; return `${M.wall || M.cpu ? "; " : ""}energy ${SHOW.cost ? v.toPrecision(3) + " nJ/B · " : (1 / v).toPrecision(3) + " GB/J · "}${nj >= 1e6 ? (nj / 1e6).toPrecision(3) + " mJ" : nj >= 1e3 ? (nj / 1e3).toPrecision(3) + " μJ" : nj.toPrecision(3) + " nJ"} ${q.what}`; };
+  /* Where the caller ran: its E-core share and the clocks, where counted. */
+  const ran = i => { const c = q.cores && q.cores[i] && q.cores[i][k]; const on = q.cpus && q.cpus[i] && q.cpus[i][k]; if (!c && !on) return ""; const where = c ? (([e, p, ee]) => e < 0.005 ? `P cores, ${p.toFixed(2)} GHz` : e > 0.995 ? `E cores, ${ee.toFixed(2)} GHz` : `${(100 * e).toFixed(0)}% on E cores; P ${p.toFixed(2)}, E ${ee.toFixed(2)} GHz`)(c) : ""; return ` <span class="was">[${where}${where && on ? "; " : ""}${on ? `CPU ${on}` : ""}]</span>`; };
+  /* A contender a block: what wraps indents under its name. */
+  return `${q.axis}: <b>${q.sizes[k]}</b>` + rows.map(([i, rate, t]) => `<div class="row"><span class="sw" style="background:${swatch(S, i)}"></span>${S.names[i]}: ` + (M.wall ? `${SHOW.cost ? t.toPrecision(3) + " ns/B" : rate.toPrecision(3) + " " + q.unit} · ${time(t * q.per[k])} ${q.what}${was(i)}${ran(i)}` : "") + (M.cpu ? cpuOf(i) : "") + (M.energy ? energyOf(i) : "") + "</div>").join("");
+}
+/* A collapsed card's hover: the opened chart's values at the pointer's
+   point, the cursor on that point; a click still opens the chart. */
+function hoverTip(cell, S, q, d) {
+  const cur = cell.querySelector(".cursor"), tip = document.getElementById("tip"), svg = cell.querySelector("svg");
+  if (!cur) return;
+  cell.onmousemove = e => {
+    const r = svg.getBoundingClientRect(), mx = (e.clientX - r.left) / r.width * d.w;
+    const slot = (d.w - d.L - d.R) / (q.cases ? d.n : Math.max(d.n - 1, 1));
+    const k = d.n === 1 ? 0 : Math.max(0, Math.min(d.n - 1, Math.round((mx - d.L) / slot - (q.cases ? 0.5 : 0))));
+    cur.setAttribute("x1", d.x(k)); cur.setAttribute("x2", d.x(k)); cur.setAttribute("visibility", "visible");
+    tip.innerHTML = tipHTML(S, q, k);
+    tip.style.display = "block";
+    tip.style.left = "0px";
+    tip.style.left = Math.max(4, Math.min(e.clientX + 14, screenWidth() - tip.offsetWidth - 4)) + "px";
+    tip.style.top = Math.max(4, Math.min(e.clientY + 10, screenHeight() - tip.offsetHeight - 4)) + "px";
+  };
+  cell.onmouseleave = () => { cur.setAttribute("visibility", "hidden"); tip.style.display = "none"; };
+}
+/* Opening: keep the panel in view and flow its heading before its plot. */
+function open(S, grid, cell, q, row, col, layer) {
+  const gr = grid.getBoundingClientRect();
+  const first = grid.querySelector(".cell").getBoundingClientRect();
+  const phone = narrow();
+  /* A phone: a panel across the screen under the bar, at full size (the
+     grid is scaled down); else over the grid's cells, the headers in view. */
+  const bar = document.querySelector(".measures").getBoundingClientRect().bottom;
+  const minTop = bar + 4, maxH = Math.max(0, screenHeight() - minTop - 6);
+  const left = phone ? 6 : Math.max(6, first.left);
+  const X0 = phone ? left : left - gr.left;
+  const W = phone ? screenWidth() - 12 : Math.min(Math.max(gr.right - left, 640), screenWidth() - left - 6);
+  const z = document.createElement("div"); z.className = "zoom" + (phone ? " phone" : "");
+  OPEN = cell.dataset.key;
+  Object.assign(z.style, { left: X0 + "px", top: (phone ? minTop : minTop - gr.top) + "px", width: W + "px" });
+  (phone ? document.body : grid).appendChild(z);
+  const rn = S.rows.find(r => r[0] === row)[1], cn = S.cols.find(c => c[0] === col)[1];
+  const ln = S.layers.length > 1 ? ", " + S.layers.find(l => l[0] === layer)[1] : "";
+  z.innerHTML = `<button class="close" aria-label="Close chart">✕<span class="word"> put back</span></button><div class="heading"><div class="title">${glyph(row, 16)}${glyph(col, 16)} ${rn}, ${cn}${ln}: <code><a class="doc" href="${q.doc}" target="_blank" title="its documentation">${q.call}</a></code></div></div>`;
+  const heading = z.querySelector(".heading");
+  /* The chart's contenders under its title, each name its toggle. */
+  const key = document.createElement("div"); key.className = "key";
+  q.series.forEach((v, i) => {
+    if (!v) return;
+    const b = document.createElement("button"); b.style.setProperty("--c", S.colors[i]);
+    b.textContent = S.names[i];
+    if (!S.shownNow[i]) b.classList.add("off");
+    b.title = S.shownNow[i] ? "hide its lines" : "show its lines";
+    b.onclick = () => { S.shownNow[i] = !S.shownNow[i]; render(); reopen(); syncHash(); };
+    key.appendChild(b);
+  });
+  if (S.before[0]) {
+    const b = document.createElement("button"); b.className = "beside" + (S.besideNow ? "" : " off");
+    b.innerHTML = `<svg width="22" height="10"><line x1="1" x2="21" y1="5" y2="5" stroke="#6b7280" stroke-dasharray="4 3" stroke-width="1.6"/></svg> ${esc(S.before[0])}`;
+    b.title = S.before[1];
+    b.onclick = () => { S.besideNow = !S.besideNow; render(); reopen(); syncHash(); };
+    key.appendChild(b);
+  }
+  heading.appendChild(key);
+  /* Measure the flowed heading so a chart near the bottom of the screen slides
+     up far enough to show the whole plot inside the viewport without clipping. */
+  const headingH = heading.getBoundingClientRect().height;
+  const borderY = z.offsetHeight - z.clientHeight;
+  const wantH = Math.min(maxH, Math.ceil(headingH) + 420 + borderY);
+  const top = phone ? minTop : Math.max(minTop, Math.min(first.top, screenHeight() - 6 - wantH));
+  const H = Math.max(0, screenHeight() - top - 6);
+  const Y0 = phone ? top : top - gr.top;
+  Object.assign(z.style, { top: Y0 + "px", height: H + "px" });
+  const d = draw(S, q, z.clientWidth, Math.max(300, Math.floor(z.clientHeight - heading.getBoundingClientRect().height)), true);
+  z.insertAdjacentHTML("beforeend", d.svg);
+  const plot = z.querySelector(":scope > svg");
+  const lit = [...grid.querySelectorAll(".h")].filter(h => h.dataset.key === "row:" + row || h.dataset.key === "col:" + col);
+  lit.forEach(h => h.classList.add("lit"));
+  const tip = document.getElementById("tip"), cur = z.querySelector(".cursor");
+  tip.style.display = "none";
+  /* A touch's tap shows the values at its point (the finger moves no
+     pointer); a mouse's click, or the button, puts the chart back. */
+  let touch = false;
+  plot.onpointerdown = e => { touch = e.pointerType !== "mouse"; };
+  const show = e => {
+    const zr = plot.getBoundingClientRect(), mx = e.clientX - zr.left;
+    const slot = (d.w - d.L - d.R) / (q.cases ? d.n : Math.max(d.n - 1, 1));
+    const k = d.n === 1 ? 0 : Math.max(0, Math.min(d.n - 1, Math.round((mx - d.L) / slot - (q.cases ? 0.5 : 0))));
+    cur.setAttribute("x1", d.x(k)); cur.setAttribute("x2", d.x(k)); cur.setAttribute("visibility", "visible");
+    tip.innerHTML = tipHTML(S, q, k);
+    tip.style.display = "block";
+    /* Measured at the left edge, at its full width, then placed. */
+    tip.style.left = "0px";
+    tip.style.left = Math.max(4, Math.min(e.clientX + 14, screenWidth() - tip.offsetWidth - 4)) + "px";
+    /* Above a finger, which would hide it; below a mouse pointer. */
+    tip.style.top = Math.max(4, Math.min(touch ? e.clientY - tip.offsetHeight - 24 : e.clientY + 10, screenHeight() - tip.offsetHeight - 4)) + "px";
+  };
+  plot.onmousemove = e => { if (!touch) show(e); };
+  /* A mouse leaving hides the values; after a touch, the emulated mouse events that follow a tap would hide what the tap showed, so they wait for the next tap. */
+  plot.onmouseleave = () => { if (touch) return; tip.style.display = "none"; cur.setAttribute("visibility", "hidden"); };
+  const close = (silent = false) => { OPEN = null; CLOSE_ZOOM = null; document.removeEventListener("click", outside); document.removeEventListener("keydown", onKey); tip.style.display = "none"; lit.forEach(h => h.classList.remove("lit")); z.remove(); if (!silent) syncHash(); };
+  CLOSE_ZOOM = close;
+  z.querySelector(".close").onclick = () => close(false);
+  /* Escape puts it back too. */
+  const onKey = e => { if (e.key === "Escape") { document.removeEventListener("keydown", onKey); close(false); } };
+  document.addEventListener("keydown", onKey); window.onZoomKey = onKey;
+  plot.onclick = e => { if (touch) show(e); else close(false); };
+  /* A click anywhere else on the page puts it back too, except on the
+     chips, which redraw it in place. */
+  const outside = e => { if (!z.isConnected) return document.removeEventListener("click", outside); if (!z.contains(e.target) && !e.target.closest(".measures, .legend")) close(false); };
+  setTimeout(() => document.addEventListener("click", outside));
+  syncHash();
+}
+/* A chip clicked inside an open chart: redraw, and open it again at full size at once. */
+function reopen() {
+  const key = OPEN; if (!key) return;
+  const cell = document.querySelector(`.cell[data-key="${CSS.escape(key)}"]`);
+  if (cell) cell.click(); else OPEN = null;
+}
+/* Decode the URL fragment (either a structured state #open=...&s0=...&y=... or a
+   shorthand link #run / #solo|one|lent / #1:solo|file|cached) and restore the
+   visible controls, scroll position, and open chart. */
+function applyHash() {
+  if (CLOSE_ZOOM) CLOSE_ZOOM(true);
+  RESTORING = true;
+  if (SCROLL_TIMER) { clearTimeout(SCROLL_TIMER); SCROLL_TIMER = null; }
+  MEASURES.wall = true; MEASURES.cpu = false; MEASURES.energy = false;
+  SHOW.cost = false;
+  AXIS = null;
+  OPEN = null;
+  SECTIONS.forEach(S => {
+    S.shownNow = S.shown.slice();
+    S.besideNow = !!S.before[0];
+    S.runOpen = false;
+  });
+  let wantOpen = null, centerCell = false, scrollToRun = false;
+  let hasScroll = false, wantX = 0, wantY = 0;
+  const raw = location.hash.length > 1 ? location.hash.slice(1) : "";
+  if (raw === "run") {
+    if (SECTIONS[0]) SECTIONS[0].runOpen = true;
+    scrollToRun = true;
+  } else if (raw && !raw.includes("=")) {
+    const decoded = decodeURIComponent(raw);
+    wantOpen = decoded.includes(":") ? decoded : "0:" + decoded;
+    centerCell = true;
+  } else if (raw) {
+    for (const part of raw.split("&")) {
+      if (!part) continue;
+      const eq = part.indexOf("=");
+      const k = eq < 0 ? part : part.slice(0, eq);
+      const v = eq < 0 ? "" : decodeURIComponent(part.slice(eq + 1));
+      if (k === "open" && v) {
+        wantOpen = v.includes(":") ? v : "0:" + v;
+      } else if (k === "view") {
+        SHOW.cost = v === "cost";
+      } else if (k === "m") {
+        const picked = new Set(v ? v.split(",") : []);
+        MEASURES.wall = picked.has("wall");
+        MEASURES.cpu = picked.has("cpu") && counted("cpu");
+        MEASURES.energy = picked.has("energy") && counted("energy");
+      } else if (k === "run") {
+        const idxs = v ? v.split(",").map(Number) : [0];
+        for (const si of idxs) if (SECTIONS[si]) SECTIONS[si].runOpen = true;
+        if (!wantOpen) scrollToRun = true;
+      } else if (k === "y") {
+        const n = Number(v);
+        if (Number.isFinite(n) && n >= 0) { wantY = Math.round(n); hasScroll = true; }
+      } else if (k === "x") {
+        const n = Number(v);
+        if (Number.isFinite(n) && n >= 0) { wantX = Math.round(n); hasScroll = true; }
+      } else if (/^s\d+$/.test(k)) {
+        const S = SECTIONS[Number(k.slice(1))];
+        if (S) {
+          const picked = new Set(v ? v.split(",") : []);
+          S.shownNow = S.names.map((nm, i) => picked.has(keyOf(S, i)) || picked.has(nm));
+        }
+      } else if (/^b\d+$/.test(k)) {
+        const S = SECTIONS[Number(k.slice(1))];
+        if (S && S.before[0]) S.besideNow = v !== "0" && v !== "false";
+      }
+    }
+  }
+  render();
+  const restorePosAndOpen = () => {
+    if (hasScroll) {
+      window.scrollTo(wantX, wantY);
+    } else if (scrollToRun) {
+      const det = document.querySelector("details.run[open]") || document.querySelector("details.run");
+      if (det) det.scrollIntoView({ block: "start" });
+    }
+    if (wantOpen) {
+      const cell = document.querySelector(`.cell[data-key="${CSS.escape(wantOpen)}"]`);
+      if (cell) {
+        if (centerCell && !hasScroll) cell.scrollIntoView({ block: "center" });
+        if (!document.querySelector(".zoom")) cell.click();
+      }
+    }
+  };
+  if (hasScroll && "scrollRestoration" in history) history.scrollRestoration = "manual";
+  restorePosAndOpen();
+  requestAnimationFrame(() => {
+    if (hasScroll) {
+      window.scrollTo(wantX, wantY);
+      if (wantOpen) {
+        if (CLOSE_ZOOM) CLOSE_ZOOM(true);
+        restorePosAndOpen();
+      }
+    }
+    requestAnimationFrame(() => { RESTORING = false; });
+  });
+}
+applyHash();
+if (document.readyState !== "complete") addEventListener("load", () => { if (location.hash.length > 1) applyHash(); });
+window.addEventListener("hashchange", applyHash);
+window.addEventListener("scroll", scheduleScrollHash, { passive: true });
+window.addEventListener("scrollend", () => {
+  if (SCROLL_TIMER) { clearTimeout(SCROLL_TIMER); SCROLL_TIMER = null; }
+  LAST_SCROLL_SYNC = Date.now();
+  syncHash();
+}, { passive: true });
+</script></body></html>
