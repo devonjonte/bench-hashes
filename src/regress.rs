@@ -86,57 +86,10 @@ pub(crate) fn compare_command(arguments: &[String]) {
     // Every cell's means a pair, wall time and (where both sides carry them)
     // CPU time, energy, and hardware counts, in the first old run's order.
     type Pairs = Vec<(u128, u128)>;
-    #[derive(Default)]
-    struct CompareCell {
-        wall: Pairs,
-        cpu: Pairs,
-        energy: Pairs,
-        cycles: Pairs,
-        instructions: Pairs,
-        misses: Pairs,
-    }
-    let mut order: Vec<String> = Vec::new();
-    let mut cells: crate::Map<String, CompareCell> = crate::Map::default();
-    for (old_path, new_path) in old.iter().zip(new) {
-        let new_means: crate::Map<String, CellSummary> = means(new_path, &mut new_builds)
-            .into_iter()
-            .map(|s| (s.key.clone(), s))
-            .collect();
-        for old_cell in means(old_path, &mut old_builds) {
-            let Some(new_cell) = new_means.get(&old_cell.key) else {
-                continue;
-            };
-            if !cells.contains_key(&old_cell.key) {
-                order.push(old_cell.key.clone());
-            }
-            let entry = cells.entry(old_cell.key).or_default();
-            entry.wall.push((old_cell.wall, new_cell.wall));
-            if let (Some(o), Some(n)) = (old_cell.cpu, new_cell.cpu) {
-                entry.cpu.push((o, n));
-            }
-            if let (Some(o), Some(n)) = (old_cell.energy, new_cell.energy) {
-                entry.energy.push((o, n));
-            }
-            if let (Some(o), Some(n)) = (old_cell.counters.cycles, new_cell.counters.cycles) {
-                entry.cycles.push((o, n));
-            }
-            if let (Some(o), Some(n)) = (
-                old_cell.counters.instructions,
-                new_cell.counters.instructions,
-            ) {
-                entry.instructions.push((o, n));
-            }
-            if let (Some(o), Some(n)) = (
-                old_cell.counters.cache_misses,
-                new_cell.counters.cache_misses,
-            ) {
-                entry.misses.push((o, n));
-            }
-        }
-    }
+    let old_runs: Vec<Vec<CellSummary>> = old.iter().map(|p| means(p, &mut old_builds)).collect();
+    let new_runs: Vec<Vec<CellSummary>> = new.iter().map(|p| means(p, &mut new_builds)).collect();
+    let (order, cells) = collect_compare_cells(&old_runs, &new_runs);
     print_sides("compare", &old_builds, &new_builds);
-    // Only cells every pair measured.
-    order.retain(|key| cells[key].wall.len() == old.len());
     let tested: Vec<Pairs> = order.iter().map(|key| cells[key].wall.clone()).collect();
     let priors: Vec<Option<clocks::summary::VariancePrior>> = match &prior {
         Some(p) => p.lookup_for(&order),
@@ -212,6 +165,77 @@ pub(crate) fn compare_command(arguments: &[String]) {
     }
 }
 
+type Pairs = Vec<(u128, u128)>;
+
+#[derive(Default)]
+struct CompareCell {
+    old_present: usize,
+    new_present: usize,
+    wall: Pairs,
+    cpu: Pairs,
+    energy: Pairs,
+    cycles: Pairs,
+    instructions: Pairs,
+    misses: Pairs,
+}
+
+/// Pair old and new per-run cell summaries, preserving `old`'s first-seen order
+/// and retaining every cell symmetrically present on both sides across >= 3
+/// pairs (supporting both uniform runs and adaptive noisy-cell runs).
+fn collect_compare_cells(
+    old_runs: &[Vec<CellSummary>],
+    new_runs: &[Vec<CellSummary>],
+) -> (Vec<String>, crate::Map<String, CompareCell>) {
+    let mut order: Vec<String> = Vec::new();
+    let mut cells: crate::Map<String, CompareCell> = crate::Map::default();
+    for (old_list, new_list) in old_runs.iter().zip(new_runs) {
+        let new_means: crate::Map<&str, &CellSummary> =
+            new_list.iter().map(|s| (s.key.as_str(), s)).collect();
+        for &key in new_means.keys() {
+            cells.entry(key.to_owned()).or_default().new_present += 1;
+        }
+        for old_cell in old_list {
+            let entry = cells.entry(old_cell.key.clone()).or_default();
+            if entry.old_present == 0 {
+                order.push(old_cell.key.clone());
+            }
+            entry.old_present += 1;
+            let Some(new_cell) = new_means.get(old_cell.key.as_str()) else {
+                continue;
+            };
+            entry.wall.push((old_cell.wall, new_cell.wall));
+            if let (Some(o), Some(n)) = (old_cell.cpu, new_cell.cpu) {
+                entry.cpu.push((o, n));
+            }
+            if let (Some(o), Some(n)) = (old_cell.energy, new_cell.energy) {
+                entry.energy.push((o, n));
+            }
+            if let (Some(o), Some(n)) = (old_cell.counters.cycles, new_cell.counters.cycles) {
+                entry.cycles.push((o, n));
+            }
+            if let (Some(o), Some(n)) = (
+                old_cell.counters.instructions,
+                new_cell.counters.instructions,
+            ) {
+                entry.instructions.push((o, n));
+            }
+            if let (Some(o), Some(n)) = (
+                old_cell.counters.cache_misses,
+                new_cell.counters.cache_misses,
+            ) {
+                entry.misses.push((o, n));
+            }
+        }
+    }
+    order.retain(|key| {
+        let cell = &cells[key];
+        cell.wall.len() >= 3
+            && cell.old_present == cell.wall.len()
+            && cell.new_present == cell.wall.len()
+    });
+    (order, cells)
+}
+
 /// Every cell judged at once (clocks::summary::discoveries), each
 /// measurement once: cells whose means agree in every pair, on both sides,
 /// are one measurement (an owned cell measured as its lent twin,
@@ -232,13 +256,15 @@ pub(crate) fn judge_once_with_priors(
     priors: &[Option<clocks::summary::VariancePrior>],
 ) -> (Vec<clocks::summary::Judgment>, Vec<usize>) {
     assert_eq!(tested.len(), priors.len(), "one optional prior per cell");
-    let mut first: std::collections::BTreeMap<&Vec<(u128, u128)>, usize> = Default::default();
+    type DedupKey<'a> = (&'a Vec<(u128, u128)>, Option<(u64, usize)>);
+    let mut first: std::collections::BTreeMap<DedupKey<'_>, usize> = Default::default();
     let mut unique: Vec<Vec<(u128, u128)>> = Vec::new();
     let mut unique_priors: Vec<Option<clocks::summary::VariancePrior>> = Vec::new();
     let mut of = Vec::new();
     let mut held = Vec::new();
     for (i, pairs) in tested.iter().enumerate() {
-        let k = *first.entry(pairs).or_insert_with(|| {
+        let prior_key = priors[i].map(|p| (p.log_var.to_bits(), p.df));
+        let k = *first.entry((pairs, prior_key)).or_insert_with(|| {
             unique.push(pairs.clone());
             unique_priors.push(priors[i]);
             held.push(i);
@@ -346,6 +372,105 @@ pub(crate) fn suspects_in_turn<'a>(moved: &[&'a str], slower: &[&'a str]) -> Vec
     }
     suspects.truncate(REGRESS_SUSPECTS);
     suspects
+}
+
+/// Historical per-host log-ratio SD thresholds for a priori adaptive pair
+/// allocation (validated across archived fleet runs: ~4-12% of cells, ~1.7-6.2%
+/// extra timed wall, lifting +25% detection on 14%-SD cells from 0.2% to >91%).
+pub(crate) const ADAPTIVE_MED_SD: f64 = 0.05;
+pub(crate) const ADAPTIVE_HIGH_SD: f64 = 0.10;
+pub(crate) const ADAPTIVE_MED_PAIRS: usize = 16;
+pub(crate) const ADAPTIVE_HIGH_PAIRS: usize = 32;
+
+/// Target total pair count for one cell given its historical per-host variance
+/// prior (determined strictly a priori before inspecting today's measurements).
+pub(crate) fn adaptive_target_pairs(
+    prior: Option<clocks::summary::VariancePrior>,
+    base_pairs: usize,
+) -> usize {
+    let Some(p) = prior else { return base_pairs };
+    if p.df < clocks::summary::PRIOR_MIN_DF || !p.log_var.is_finite() || p.log_var <= 0.0 {
+        return base_pairs;
+    }
+    let sd = p.log_var.sqrt();
+    if sd > ADAPTIVE_HIGH_SD {
+        base_pairs.max(ADAPTIVE_HIGH_PAIRS)
+    } else if sd > ADAPTIVE_MED_SD {
+        base_pairs.max(ADAPTIVE_MED_PAIRS)
+    } else {
+        base_pairs
+    }
+}
+
+/// One adaptive extra-pair wave: `(target_pairs, extra_pairs_to_run, cells_spec)`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AdaptiveTier {
+    pub(crate) target_pairs: usize,
+    pub(crate) extra_pairs: usize,
+    pub(crate) cells_spec: String,
+}
+
+/// Plan a priori adaptive extra-pair waves over the cells measured in the base
+/// pairs, grouping by `(contender, point_label)` so every scenario measured by
+/// `--cells` reaches an exact, consistent pair count.
+pub(crate) fn plan_adaptive_tiers(
+    base_keys: &[String],
+    prior: &crate::prior::VariancePriorFile,
+    base_pairs: usize,
+) -> (std::collections::BTreeMap<String, usize>, Vec<AdaptiveTier>) {
+    // Map each cell key to its `--cells` selector (`contender|point_label`), and
+    // take the maximum a priori target pair count across scenarios sharing that selector.
+    let mut selector_target: std::collections::BTreeMap<String, usize> = Default::default();
+    let mut cell_selector: std::collections::BTreeMap<String, Option<String>> = Default::default();
+    for key in base_keys {
+        let target = adaptive_target_pairs(prior.entries.get(key).copied(), base_pairs);
+        let mut fields = key.split('|');
+        let sel = match (fields.next(), fields.next(), fields.next(), fields.next()) {
+            (Some(contender), Some(_scenario), Some(use_case), Some(point)) => {
+                crate::check::point_label(use_case, point).map(|lbl| format!("{contender}|{lbl}"))
+            }
+            _ => None,
+        };
+        if let Some(ref s) = sel {
+            let entry = selector_target.entry(s.clone()).or_insert(base_pairs);
+            *entry = (*entry).max(target);
+        }
+        cell_selector.insert(key.clone(), sel);
+    }
+
+    let expected_pairs: std::collections::BTreeMap<String, usize> = base_keys
+        .iter()
+        .map(|k| {
+            let t = cell_selector[k]
+                .as_ref()
+                .and_then(|s| selector_target.get(s))
+                .copied()
+                .unwrap_or(base_pairs);
+            (k.clone(), t)
+        })
+        .collect();
+
+    let mut tiers = Vec::new();
+    let mut prev = base_pairs;
+    for tier_target in [ADAPTIVE_MED_PAIRS, ADAPTIVE_HIGH_PAIRS] {
+        if tier_target <= prev {
+            continue;
+        }
+        let selectors: Vec<String> = selector_target
+            .iter()
+            .filter(|(_, &t)| t >= tier_target)
+            .map(|(s, _)| s.clone())
+            .collect();
+        if !selectors.is_empty() {
+            tiers.push(AdaptiveTier {
+                target_pairs: tier_target,
+                extra_pairs: tier_target - prev,
+                cells_spec: selectors.join(";"),
+            });
+            prev = tier_target;
+        }
+    }
+    (expected_pairs, tiers)
 }
 
 /// The margin beyond which a level cell's instructions, moved, name it a
@@ -514,6 +639,7 @@ pub(crate) fn regress_run(
     sizes: &std::path::Path,
     keep: Option<&std::path::Path>,
     pin: Option<usize>,
+    adaptive_tier: Option<usize>,
 ) -> (SamplesFile, String) {
     let directory = std::env::temp_dir().join(format!(
         "bench-hashes-regress-{}-{}",
@@ -599,10 +725,22 @@ pub(crate) fn regress_run(
         // the windows around the run, which compare reads in turn (the
         // windows listed stay the run's own, on its samples' clock).
         let text = fs::read_to_string(&found[0]).unwrap();
+        let tier_line = adaptive_tier
+            .map(|t| format!("# adaptive tier: {t}\n"))
+            .unwrap_or_default();
+        let mut saw_load = false;
         let kept: String = text.lines().map(|line| match line.strip_prefix("# load: ") {
-            Some(_) => format!("# load: {load}\n# load measured by: bench-hashes regress, around the run (the windows below are the run's own)\n"),
+            Some(_) => {
+                saw_load = true;
+                format!("# load: {load}\n# load measured by: bench-hashes regress, around the run (the windows below are the run's own)\n{tier_line}")
+            }
             None => format!("{line}\n"),
         }).collect();
+        assert!(
+            saw_load,
+            "kept samples file {} is missing `# load:` header",
+            keep.display()
+        );
         fs::write(keep, kept)
             .unwrap_or_else(|error| panic!("cannot keep {}: {error}", keep.display()));
     }
@@ -730,11 +868,12 @@ pub(crate) fn judged_line(word: &str, key: &str, ratio_permille: u64, pairs: &[u
 }
 
 pub(crate) fn regress_command(arguments: &[String]) -> i32 {
-    let usage = "usage: bench-hashes regress [--contenders A,B [--points P,Q] | --cells KEY|P;...] [--judge CELL;CELL] [--pairs N] [--rounds K] [--keep DIR] [--variance-prior FILE] [--unpinned] OLD_EXE... -- NEW_EXE... (pair i runs the i-th of each, round robin; bench-hashes check builds the sides and runs the cells its caller names; each pair's runs take their samples after a gap on one CPU, pairs alternating core parity, unless --unpinned)";
+    let usage = "usage: bench-hashes regress [--contenders A,B [--points P,Q] | --cells KEY|P;...] [--judge CELL;CELL] [--pairs N] [--rounds K] [--keep DIR] [--variance-prior FILE] [--adaptive-noisy] [--unpinned] OLD_EXE... -- NEW_EXE... (pair i runs the i-th of each, round robin; bench-hashes check builds the sides and runs the cells its caller names; each pair's runs take their samples after a gap on one CPU, pairs alternating core parity, unless --unpinned)";
     let mut arguments = arguments;
     let (mut contenders, mut points, mut cells, mut pairs, mut chosen_rounds, mut keep) =
         (None, None, None, REGRESS_PAIRS, None, None);
     let mut prior_path: Option<std::path::PathBuf> = None;
+    let mut adaptive_noisy = false;
     let mut only: Option<Vec<String>> = None;
     let mut unpinned = false;
     while let Some(name) = arguments
@@ -743,6 +882,11 @@ pub(crate) fn regress_command(arguments: &[String]) -> i32 {
     {
         if name == "--unpinned" {
             unpinned = true;
+            arguments = &arguments[1..];
+            continue;
+        }
+        if name == "--adaptive-noisy" {
+            adaptive_noisy = true;
             arguments = &arguments[1..];
             continue;
         }
@@ -771,6 +915,14 @@ pub(crate) fn regress_command(arguments: &[String]) -> i32 {
     let prior = prior_path
         .as_deref()
         .map(crate::prior::VariancePriorFile::read);
+    assert!(
+        !adaptive_noisy || prior.is_some(),
+        "--adaptive-noisy requires --variance-prior FILE\n{usage}"
+    );
+    assert!(
+        !adaptive_noisy || only.is_none(),
+        "--adaptive-noisy cannot be combined with --judge\n{usage}"
+    );
     assert!(
         pairs >= 3,
         "--pairs: the rule needs at least three pairs\n{usage}"
@@ -808,20 +960,19 @@ pub(crate) fn regress_command(arguments: &[String]) -> i32 {
     // Each pair's CPU (bench-hashes #69): its two runs take their samples
     // after a gap there, so the core is no difference between the sides.
     let allowed = allowed_cpu();
-    let pins: Vec<Option<usize>> = (0..pairs)
-        .map(|pair| {
-            if unpinned {
-                None
-            } else {
-                topology().measuring_cpu(pair, &allowed)
-            }
-        })
-        .collect();
-    match (unpinned, pins.iter().flatten().count()) {
+    let pin_for = |pair: usize| -> Option<usize> {
+        if unpinned {
+            None
+        } else {
+            topology().measuring_cpu(pair, &allowed)
+        }
+    };
+    let base_pins: Vec<Option<usize>> = (0..pairs).map(&pin_for).collect();
+    match (unpinned, base_pins.iter().flatten().count()) {
         (true, _) => eprintln!("regress: --unpinned: the OS places every run's measuring thread"),
         (false, 0) => eprintln!("regress: no CPU to pin to (no thread affinity or topology here): the OS places every run's measuring thread"),
         (false, _) => {
-            let mut cpus: Vec<usize> = pins.iter().flatten().copied().collect();
+            let mut cpus: Vec<usize> = base_pins.iter().flatten().copied().collect();
             cpus.sort();
             cpus.dedup();
             eprintln!("regress: each pair's runs take their samples after a gap on one CPU, the pairs alternating core parity over the cache domains: CPUs {}", cpus.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(","));
@@ -903,7 +1054,9 @@ pub(crate) fn regress_command(arguments: &[String]) -> i32 {
     // (other programs busy, or no load window).
     let mut means = |exe: &str,
                      side: &str,
-                     pin: Option<usize>|
+                     pin: Option<usize>,
+                     run_scope: &RegressScope,
+                     adaptive_tier: Option<usize>|
      -> (
         crate::Map<String, u128>,
         crate::Map<String, CellCounters>,
@@ -915,7 +1068,16 @@ pub(crate) fn regress_command(arguments: &[String]) -> i32 {
             .as_ref()
             .map(|dir| dir.join(format!("run-{run_index:03}-{side}.tsv")));
         let side_sizes = if side == "old" { &old_sizes } else { &sizes };
-        let (file, load) = regress_run(exe, side, rounds, &scope, side_sizes, kept.as_deref(), pin);
+        let (file, load) = regress_run(
+            exe,
+            side,
+            rounds,
+            run_scope,
+            side_sizes,
+            kept.as_deref(),
+            pin,
+            adaptive_tier,
+        );
         if let (Some(prior), Some(pp)) = (prior.as_ref(), prior_path.as_deref()) {
             let cpu = crate::prior::header_cpu_type(&file).unwrap_or_else(|| {
                 panic!("{exe}: missing `# cpu type:` header for --variance-prior")
@@ -949,80 +1111,151 @@ pub(crate) fn regress_command(arguments: &[String]) -> i32 {
             kept,
         )
     };
-    for pair in 0..pairs {
-        let began = clocks::now();
-        // A pair with a run that is no evidence runs again, in the same
-        // order, up to REGRESS_REPEATS times (a process launch on macOS
-        // now and then costs other programs about 1.7 CPU-seconds inside
-        // a run's window: fork runner jobs 1304-1305, October 5, 2026).
-        let mut attempt = 0;
-        let (old_exe, new_exe) = (
-            &old_exes[pair % old_exes.len()],
-            &new_exes[pair % new_exes.len()],
-        );
-        let (old, old_counters, new, new_counters) = loop {
-            let pin = pins[pair];
-            let ((old, oc, a, old_path), (new, nc, b, new_path)) = if pair % 2 == 0 {
-                let o = means(old_exe, "old", pin);
-                (o, means(new_exe, "new", pin))
-            } else {
-                let n = means(new_exe, "new", pin);
-                (means(old_exe, "old", pin), n)
+    let mut run_pair =
+        |pair_idx: usize,
+         label: &str,
+         run_scope: &RegressScope,
+         adaptive_tier: Option<usize>,
+         unreliable: &mut Vec<String>,
+         ratios: &mut std::collections::BTreeMap<String, Vec<u64>>,
+         pairs_means: &mut std::collections::BTreeMap<String, Vec<(u128, u128)>>,
+         instruction_ratios: &mut std::collections::BTreeMap<String, Vec<u64>>,
+         cycle_pairs: &mut std::collections::BTreeMap<String, Vec<(u128, u128)>>,
+         instruction_pairs: &mut std::collections::BTreeMap<String, Vec<(u128, u128)>>,
+         miss_pairs: &mut std::collections::BTreeMap<String, Vec<(u128, u128)>>| {
+            let began = clocks::now();
+            // A pair with a run that is no evidence runs again, in the same
+            // order, up to REGRESS_REPEATS times (a process launch on macOS
+            // now and then costs other programs about 1.7 CPU-seconds inside
+            // a run's window: fork runner jobs 1304-1305, October 5, 2026).
+            let mut attempt = 0;
+            let (old_exe, new_exe) = (
+                &old_exes[pair_idx % old_exes.len()],
+                &new_exes[pair_idx % new_exes.len()],
+            );
+            let (old, old_counters, new, new_counters) = loop {
+                let pin = pin_for(pair_idx);
+                let ((old, oc, a, old_path), (new, nc, b, new_path)) = if pair_idx % 2 == 0 {
+                    let o = means(old_exe, "old", pin, run_scope, adaptive_tier);
+                    (o, means(new_exe, "new", pin, run_scope, adaptive_tier))
+                } else {
+                    let n = means(new_exe, "new", pin, run_scope, adaptive_tier);
+                    (means(old_exe, "old", pin, run_scope, adaptive_tier), n)
+                };
+                let busy: Vec<String> = a.into_iter().chain(b).collect();
+                if busy.is_empty() {
+                    break (old, oc, new, nc);
+                }
+                attempt += 1;
+                if attempt > REGRESS_REPEATS {
+                    unreliable.extend(busy);
+                    break (old, oc, new, nc);
+                }
+                keep_retried_pair(old_path.as_deref(), new_path.as_deref());
+                eprintln!("regress: {label} again: {}", busy.join("; "));
             };
-            let busy: Vec<String> = a.into_iter().chain(b).collect();
-            if busy.is_empty() {
-                break (old, oc, new, nc);
+            for (key, old_count) in &old_counters {
+                let Some(new_count) = new_counters.get(key) else {
+                    continue;
+                };
+                if let (Some(o), Some(n)) = (old_count.cycles, new_count.cycles) {
+                    cycle_pairs.entry(key.clone()).or_default().push((o, n));
+                }
+                if let (Some(o), Some(n)) = (old_count.instructions, new_count.instructions) {
+                    instruction_ratios
+                        .entry(key.clone())
+                        .or_default()
+                        .push(clocks::summary::ratio_permille(n, o));
+                    instruction_pairs
+                        .entry(key.clone())
+                        .or_default()
+                        .push((o, n));
+                }
+                if let (Some(o), Some(n)) = (old_count.cache_misses, new_count.cache_misses) {
+                    miss_pairs.entry(key.clone()).or_default().push((o, n));
+                }
             }
-            attempt += 1;
-            if attempt > REGRESS_REPEATS {
-                unreliable.extend(busy);
-                break (old, oc, new, nc);
+            for (key, old_mean) in &old {
+                let Some(&new_mean) = new.get(key) else {
+                    continue;
+                };
+                ratios
+                    .entry(key.clone())
+                    .or_default()
+                    .push(clocks::summary::ratio_permille(new_mean, *old_mean));
+                pairs_means
+                    .entry(key.clone())
+                    .or_default()
+                    .push((*old_mean, new_mean));
             }
-            keep_retried_pair(old_path.as_deref(), new_path.as_deref());
-            eprintln!("regress: pair {} again: {}", pair + 1, busy.join("; "));
+            let tenths = (clocks::since_ns(began) + 50_000_000) / 100_000_000;
+            eprintln!("regress: {label} in {}.{} s", tenths / 10, tenths % 10);
         };
-        for (key, old_count) in &old_counters {
-            let Some(new_count) = new_counters.get(key) else {
-                continue;
-            };
-            if let (Some(o), Some(n)) = (old_count.cycles, new_count.cycles) {
-                cycle_pairs.entry(key.clone()).or_default().push((o, n));
-            }
-            if let (Some(o), Some(n)) = (old_count.instructions, new_count.instructions) {
-                instruction_ratios
-                    .entry(key.clone())
-                    .or_default()
-                    .push(clocks::summary::ratio_permille(n, o));
-                instruction_pairs
-                    .entry(key.clone())
-                    .or_default()
-                    .push((o, n));
-            }
-            if let (Some(o), Some(n)) = (old_count.cache_misses, new_count.cache_misses) {
-                miss_pairs.entry(key.clone()).or_default().push((o, n));
-            }
-        }
-        for (key, old_mean) in &old {
-            let Some(&new_mean) = new.get(key) else {
-                continue;
-            };
-            ratios
-                .entry(key.clone())
-                .or_default()
-                .push(clocks::summary::ratio_permille(new_mean, *old_mean));
-            pairs_means
-                .entry(key.clone())
-                .or_default()
-                .push((*old_mean, new_mean));
-        }
-        let tenths = (clocks::since_ns(began) + 50_000_000) / 100_000_000;
-        eprintln!(
-            "regress: pair {} of {pairs} in {}.{} s",
-            pair + 1,
-            tenths / 10,
-            tenths % 10
+    for pair in 0..pairs {
+        let label = format!("pair {} of {pairs}", pair + 1);
+        run_pair(
+            pair,
+            &label,
+            &scope,
+            None,
+            &mut unreliable,
+            &mut ratios,
+            &mut pairs_means,
+            &mut instruction_ratios,
+            &mut cycle_pairs,
+            &mut instruction_pairs,
+            &mut miss_pairs,
         );
     }
+    let base_keys: Vec<String> = pairs_means
+        .iter()
+        .filter(|(_, m)| m.len() == pairs)
+        .map(|(k, _)| k.clone())
+        .collect();
+    let expected_pairs: std::collections::BTreeMap<String, usize> = if adaptive_noisy
+        && unreliable.is_empty()
+    {
+        assert_eq!(
+                base_keys.len(),
+                pairs_means.len(),
+                "--adaptive-noisy: every paired cell must appear in all {pairs} base pairs (found {} incomplete)",
+                pairs_means.len() - base_keys.len()
+            );
+        let (expected, tiers) = plan_adaptive_tiers(&base_keys, prior.as_ref().unwrap(), pairs);
+        let mut pair_idx = pairs;
+        for tier in &tiers {
+            let tier_scope = RegressScope::Cells(tier.cells_spec.clone());
+            eprintln!(
+                "regress: adaptive tier {} pairs: {} extra pairs over {}",
+                tier.target_pairs, tier.extra_pairs, tier.cells_spec
+            );
+            for extra in 0..tier.extra_pairs {
+                let label = format!(
+                    "adaptive tier-{} pair {} of {}",
+                    tier.target_pairs,
+                    extra + 1,
+                    tier.extra_pairs
+                );
+                run_pair(
+                    pair_idx,
+                    &label,
+                    &tier_scope,
+                    Some(tier.target_pairs),
+                    &mut unreliable,
+                    &mut ratios,
+                    &mut pairs_means,
+                    &mut instruction_ratios,
+                    &mut cycle_pairs,
+                    &mut instruction_pairs,
+                    &mut miss_pairs,
+                );
+                pair_idx += 1;
+            }
+        }
+        expected
+    } else {
+        base_keys.into_iter().map(|k| (k, pairs)).collect()
+    };
     print_sides("regress", &old_builds, &new_builds);
     let power = format!("regress: power during the check: {}", powers.join("; "));
     if !unreliable.is_empty() {
@@ -1039,7 +1272,7 @@ pub(crate) fn regress_command(arguments: &[String]) -> i32 {
     // With --judge, those cells alone: a second stage's family (check).
     let judged: Vec<&String> = pairs_means
         .iter()
-        .filter(|(_, m)| m.len() == pairs)
+        .filter(|(k, m)| expected_pairs.get(*k).is_some_and(|&exp| m.len() == exp))
         .map(|(k, _)| k)
         .filter(|k| only.as_ref().is_none_or(|only| only.contains(k)))
         .collect();
@@ -1048,6 +1281,12 @@ pub(crate) fn regress_command(arguments: &[String]) -> i32 {
             judged.len(),
             only.len(),
             "--judge: every cell named is measured in every pair"
+        );
+    } else if adaptive_noisy {
+        assert_eq!(
+            judged.len(),
+            expected_pairs.len(),
+            "--adaptive-noisy: every base cell must complete its planned pair count"
         );
     }
     let tested: Vec<Vec<(u128, u128)>> = judged.iter().map(|k| pairs_means[*k].clone()).collect();
@@ -1076,7 +1315,13 @@ pub(crate) fn regress_command(arguments: &[String]) -> i32 {
     // the moved, and those slower beyond the wall margin, by their rank.
     let mut moved_suspects: Vec<(usize, &String)> = Vec::new();
     let mut slower_suspects: Vec<(usize, &String)> = Vec::new();
-    let moved: Vec<(String, u64)> = instructions_moved(&instruction_ratios, pairs)
+    let complete_instruction_ratios: std::collections::BTreeMap<String, Vec<u64>> =
+        instruction_ratios
+            .iter()
+            .filter(|(k, r)| expected_pairs.get(*k).is_some_and(|&exp| r.len() == exp))
+            .map(|(k, r)| (k.clone(), r.clone()))
+            .collect();
+    let moved: Vec<(String, u64)> = instructions_moved(&complete_instruction_ratios, pairs)
         .into_iter()
         .filter(|(k, _)| only.as_ref().is_none_or(|only| only.contains(k)))
         .collect();
@@ -1104,7 +1349,7 @@ pub(crate) fn regress_command(arguments: &[String]) -> i32 {
             cycle_pairs.get(key).map(Vec::as_slice).unwrap_or(&[]),
             instruction_pairs.get(key).map(Vec::as_slice).unwrap_or(&[]),
             miss_pairs.get(key).map(Vec::as_slice).unwrap_or(&[]),
-            pairs,
+            pairs_means[key].len(),
         );
         println!(
             "{}{note}",
@@ -1115,11 +1360,13 @@ pub(crate) fn regress_command(arguments: &[String]) -> i32 {
         println!("regress: REGRESSION: {slower} cells slower");
     } else {
         println!("regress: no cell slower");
-        // The level cells slower beyond the margin, the strongest evidence
-        // first: what a second stage confirms on fresh pairs (check). At 8
-        // pairs, ranked by ratio, #119's slowed cells were among the 8 in
-        // 42 resamplings of 55, ranked by evidence in 52 (the data branch,
-        // 2026-10-31/check-errors-i7).
+    }
+    // The remaining level cells slower beyond the margin, the strongest
+    // evidence first: what a second stage confirms on fresh pairs (check).
+    // Emitted even when Stage 1 already confirmed other regressions so one
+    // slower cell never locks out Stage-2 confirmation of the remaining
+    // suspects.
+    if only.is_none() || slower == 0 {
         moved_suspects.sort();
         slower_suspects.sort();
         let moved_in_order: Vec<&str> = moved_suspects.iter().map(|(_, k)| k.as_str()).collect();
@@ -1452,11 +1699,11 @@ fn run_default_profile_check(old_probe: &str, new_probe: &str) -> bool {
 /// judge-i7, aa_instructions.py).
 pub(crate) fn instructions_moved(
     ratios: &std::collections::BTreeMap<String, Vec<u64>>,
-    pairs: usize,
+    min_pairs: usize,
 ) -> Vec<(String, u64)> {
     let mut moved: Vec<(String, u64)> = ratios
         .iter()
-        .filter(|(key, r)| r.len() == pairs && instructions_tell(key))
+        .filter(|(key, r)| r.len() >= min_pairs && instructions_tell(key))
         .filter_map(|(key, r)| {
             let mut sorted = r.clone();
             sorted.sort_unstable();
@@ -1599,5 +1846,145 @@ mod tests {
         assert!(judge_default_profile_pairs(&[(250_000, 410_000); 4]));
         // 4. Empty pairs never fail.
         assert!(!judge_default_profile_pairs(&[]));
+    }
+
+    #[test]
+    fn adaptive_target_pairs_and_plan_group_by_selector() {
+        use clocks::summary::VariancePrior;
+        let vp = |sd: f64, df: usize| VariancePrior {
+            log_var: sd * sd,
+            df,
+        };
+        assert_eq!(adaptive_target_pairs(None, 4), 4);
+        assert_eq!(adaptive_target_pairs(Some(vp(0.20, 4)), 4), 4);
+        assert_eq!(adaptive_target_pairs(Some(vp(0.049, 20)), 4), 4);
+        assert_eq!(adaptive_target_pairs(Some(vp(0.051, 20)), 4), 16);
+        assert_eq!(adaptive_target_pairs(Some(vp(0.101, 20)), 4), 32);
+        assert_eq!(adaptive_target_pairs(Some(vp(0.08, 20)), 24), 24);
+
+        let mut entries = std::collections::BTreeMap::new();
+        entries.insert("blake3-servil-mt|solo|OneMessage|64 B".into(), vp(0.01, 20));
+        entries.insert(
+            "blake3-servil-mt|solo|ContinuousMessages|64 B".into(),
+            vp(0.02, 20),
+        );
+        entries.insert(
+            "blake3-servil-mt|shared-os|ContinuousMessages|64 B".into(),
+            vp(0.07, 20),
+        );
+        entries.insert(
+            "blake3-servil-mt|solo|ContinuousBatches|1024".into(),
+            vp(0.14, 20),
+        );
+        let prior = crate::prior::VariancePriorFile {
+            cpu_type: "TestCPU".into(),
+            pooled_pairs: 20,
+            pooled_runs: 5,
+            entries,
+        };
+        let base_keys = vec![
+            "blake3-servil-mt|solo|OneMessage|64 B".into(),
+            "blake3-servil-mt|solo|ContinuousMessages|64 B".into(),
+            "blake3-servil-mt|shared-os|ContinuousMessages|64 B".into(),
+            "blake3-servil-mt|solo|ContinuousBatches|1024".into(),
+        ];
+        let (expected, tiers) = plan_adaptive_tiers(&base_keys, &prior, 4);
+        assert_eq!(expected["blake3-servil-mt|solo|OneMessage|64 B"], 4);
+        // Both solo and shared-os share `--cells blake3-servil-mt|continuous 64 B`, so both get 16.
+        assert_eq!(
+            expected["blake3-servil-mt|solo|ContinuousMessages|64 B"],
+            16
+        );
+        assert_eq!(
+            expected["blake3-servil-mt|shared-os|ContinuousMessages|64 B"],
+            16
+        );
+        assert_eq!(expected["blake3-servil-mt|solo|ContinuousBatches|1024"], 32);
+        assert_eq!(
+            tiers,
+            vec![
+                AdaptiveTier {
+                    target_pairs: 16,
+                    extra_pairs: 12,
+                    cells_spec:
+                        "blake3-servil-mt|continuous 64 B;blake3-servil-mt|continuous batch 1024"
+                            .into(),
+                },
+                AdaptiveTier {
+                    target_pairs: 32,
+                    extra_pairs: 16,
+                    cells_spec: "blake3-servil-mt|continuous batch 1024".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn judge_once_with_priors_distinguishes_equal_pairs_with_different_priors() {
+        use clocks::summary::{VariancePrior, Verdict};
+        let pairs = |ratios: &[u128]| {
+            ratios
+                .iter()
+                .map(|&r| (1000u128 << 63, r << 63))
+                .collect::<Vec<_>>()
+        };
+        // Two identical observed series (+20% mean, ~5.5% SD at n=4) plus 500 distinct level cells:
+        // cell 0 has no prior (df=3 -> Level), cell 1 has a matching prior (df=23 -> Slower).
+        let target = pairs(&[1130, 1180, 1220, 1275]);
+        let mut tested = vec![target.clone(), target];
+        for i in 0..500u128 {
+            let base = (1000 + i) << 63;
+            tested.push(vec![
+                (base, ((1010 + i) << 63)),
+                (base, ((990 + i) << 63)),
+                (base, ((1005 + i) << 63)),
+                (base, ((995 + i) << 63)),
+            ]);
+        }
+        let mut priors = vec![None; 502];
+        priors[1] = Some(VariancePrior {
+            log_var: 0.055 * 0.055,
+            df: 20,
+        });
+        let (judgments, measurement) = judge_once_with_priors(&tested, &priors);
+        assert_ne!(measurement[0], measurement[1]);
+        assert_eq!(judgments[0].verdict, Verdict::Level);
+        assert_eq!(judgments[1].verdict, Verdict::Slower);
+    }
+
+    #[test]
+    fn compare_matching_retains_uniform_and_adaptive_cells_and_drops_asymmetric() {
+        let cell = |key: &str, wall: u128| CellSummary {
+            key: key.to_owned(),
+            wall,
+            cpu: None,
+            energy: None,
+            counters: CellCounters::default(),
+        };
+        // 4 base pairs with 3 cells (`quiet`, `noisy`, `asym`) + 12 adaptive pairs on `noisy`.
+        // `asym` is missing from `new` on pair 3 so it must be dropped; `quiet` keeps 4 pairs
+        // and `noisy` keeps 16 pairs in `old`'s first-seen order.
+        let mut old_runs = Vec::new();
+        let mut new_runs = Vec::new();
+        for p in 0..4usize {
+            old_runs.push(vec![
+                cell("quiet", 100),
+                cell("noisy", 200),
+                cell("asym", 300),
+            ]);
+            let mut n = vec![cell("quiet", 101), cell("noisy", 240)];
+            if p < 3 {
+                n.push(cell("asym", 300));
+            }
+            new_runs.push(n);
+        }
+        for _ in 4..16 {
+            old_runs.push(vec![cell("noisy", 200)]);
+            new_runs.push(vec![cell("noisy", 240)]);
+        }
+        let (order, cells) = collect_compare_cells(&old_runs, &new_runs);
+        assert_eq!(order, vec!["quiet".to_owned(), "noisy".to_owned()]);
+        assert_eq!(cells["quiet"].wall.len(), 4);
+        assert_eq!(cells["noisy"].wall.len(), 16);
     }
 }

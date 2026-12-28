@@ -167,8 +167,7 @@ pub fn discoveries(cells: &[Vec<(u128, u128)>], q_permille: u64, margin_permille
 /// uses the exact unmoderated `df = n - 1` test.
 pub fn discoveries_with_priors(cells: &[Vec<(u128, u128)>], priors: &[Option<VariancePrior>], q_permille: u64, margin_permille: u64) -> Vec<Judgment> {
     assert_eq!(priors.len(), cells.len(), "one optional variance prior per cell");
-    let pairs = cells.first().map_or(0, Vec::len);
-    assert!(pairs >= 3 && cells.iter().all(|c| c.len() == pairs), "every cell has the same count of pairs, at least 3");
+    assert!(!cells.is_empty() && cells.iter().all(|c| c.len() >= 3), "every cell needs at least 3 pairs");
     // (p-value, geometric mean ratio) per cell.
     let tested: Vec<(f64, f64)> = cells
         .iter()
@@ -521,5 +520,40 @@ mod tests {
                 "noisy-day observation (var > prior={prior_var}) must keep df = 3 and remain Level"
             );
         }
+    }
+
+    #[test]
+    fn discoveries_with_priors_supports_mixed_pair_counts_in_one_bh_family() {
+        let pairs = |ratios: &[u128]| ratios.iter().map(|&r| (1000u128 << 63, r << 63)).collect::<Vec<_>>();
+        // 499 quiet cells at 4 pairs + 1 noisy cell (+20% mean, ~12% SD) at 4 pairs vs 32 pairs.
+        // At 4 pairs the noisy cell reads Level; giving that cell 32 adaptive pairs in the SAME
+        // M = 500 BH family catches it cleanly as Slower with zero multiple-testing inflation.
+        let mut cells_4 = vec![pairs(&[1010, 990, 1005, 995]); 499];
+        let noisy_4 = [1080u128, 1210, 1140, 1380];
+        cells_4.push(pairs(&noisy_4));
+        assert_eq!(discoveries(&cells_4, 50, 50)[499].verdict, Verdict::Level);
+
+        let mut cells_mixed = vec![pairs(&[1010, 990, 1005, 995]); 499];
+        let noisy_32: Vec<u128> = noisy_4.iter().copied().cycle().take(32).collect();
+        cells_mixed.push(pairs(&noisy_32));
+        let priors = vec![None; 500];
+        let judged = discoveries_with_priors(&cells_mixed, &priors, 50, 50);
+        assert_eq!(judged[499].verdict, Verdict::Slower);
+        assert!(judged[..499].iter().all(|j| j.verdict == Verdict::Level));
+
+        // Same mixed-n family with active variance priors on both 4-pair and 16-pair cells:
+        // cell 498 (+18% at n=4, ~5.5% SD) is Level without prior but Slower with a matching prior,
+        // while cell 499 (+20% at n=16, ~12% SD) is Slower alongside it in the combined M=500 family.
+        let mut cells_mixed_prior = vec![pairs(&[1010, 990, 1005, 995]); 498];
+        cells_mixed_prior.push(pairs(&[1110, 1160, 1200, 1255]));
+        let noisy_16: Vec<u128> = noisy_4.iter().copied().cycle().take(16).collect();
+        cells_mixed_prior.push(pairs(&noisy_16));
+        let mut active_priors = vec![Some(VariancePrior { log_var: 0.015 * 0.015, df: 20 }); 500];
+        active_priors[498] = Some(VariancePrior { log_var: 0.055 * 0.055, df: 20 });
+        active_priors[499] = Some(VariancePrior { log_var: 0.12 * 0.12, df: 20 });
+        let judged_prior = discoveries_with_priors(&cells_mixed_prior, &active_priors, 50, 50);
+        assert_eq!(judged_prior[498].verdict, Verdict::Slower);
+        assert_eq!(judged_prior[499].verdict, Verdict::Slower);
+        assert!(judged_prior[..498].iter().all(|j| j.verdict == Verdict::Level));
     }
 }

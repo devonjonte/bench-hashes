@@ -32,6 +32,23 @@ PRIOR_MIN_DF = 6
 PRIOR_MAX_DF = 20
 DEFAULT_Q = 0.05
 DEFAULT_MARGIN = 0.05
+ADAPTIVE_MED_SD = 0.05
+ADAPTIVE_HIGH_SD = 0.10
+ADAPTIVE_MED_PAIRS = 16
+ADAPTIVE_HIGH_PAIRS = 32
+ADAPTIVE_TIERS = (ADAPTIVE_MED_PAIRS, ADAPTIVE_HIGH_PAIRS)
+
+
+def adaptive_target_pairs(pr: VariancePrior | None, base_pairs: int) -> int:
+    """Deterministic a priori pair count matching `src/regress.rs::adaptive_target_pairs`."""
+    if pr is None or pr.df < PRIOR_MIN_DF or not math.isfinite(pr.log_var) or pr.log_var <= 0.0:
+        return base_pairs
+    sd = math.sqrt(pr.log_var)
+    if sd > ADAPTIVE_HIGH_SD:
+        return max(base_pairs, ADAPTIVE_HIGH_PAIRS)
+    if sd > ADAPTIVE_MED_SD:
+        return max(base_pairs, ADAPTIVE_MED_PAIRS)
+    return base_pairs
 
 
 @dataclasses.dataclass(frozen=True)
@@ -54,6 +71,7 @@ class SampleRun:
     measuring_thread: str
     wall: dict[str, float]
     cycles: dict[str, float]
+    adaptive_tier: int | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -118,6 +136,7 @@ def parse_samples_tsv(path: Path) -> SampleRun:
     cpu_type = ""
     load = ""
     measuring_thread = ""
+    adaptive_tier: int | None = None
     wall: dict[str, float] = {}
     cycles: dict[str, float] = {}
     with path.open(encoding="utf-8") as fh:
@@ -134,11 +153,30 @@ def parse_samples_tsv(path: Path) -> SampleRun:
                     k = k.strip()
                     v = v.strip()
                     if k == "cpu type":
+                        if not v:
+                            raise ValueError(f"{path}: empty `# cpu type:` header")
+                        if cpu_type:
+                            raise ValueError(f"{path}: duplicate `# cpu type:` header")
                         cpu_type = v
                     elif k == "load":
+                        if not v:
+                            raise ValueError(f"{path}: empty `# load:` header")
+                        if load:
+                            raise ValueError(f"{path}: duplicate `# load:` header")
                         load = v
                     elif k == "measuring thread":
                         measuring_thread = v
+                    elif k == "adaptive tier":
+                        if adaptive_tier is not None:
+                            raise ValueError(f"{path}: duplicate `# adaptive tier:` header")
+                        if not v.isascii() or not v.isdigit():
+                            raise ValueError(f"{path}: invalid `# adaptive tier:` value {v!r}")
+                        tier = int(v)
+                        if tier not in ADAPTIVE_TIERS:
+                            raise ValueError(
+                                f"{path}: `# adaptive tier:` must be one of {ADAPTIVE_TIERS}, got {tier}"
+                            )
+                        adaptive_tier = tier
                 continue
             if line.startswith("#") or line.startswith("contender\t"):
                 continue
@@ -174,6 +212,7 @@ def parse_samples_tsv(path: Path) -> SampleRun:
         measuring_thread=measuring_thread,
         wall=wall,
         cycles=cycles,
+        adaptive_tier=adaptive_tier,
     )
 
 
@@ -237,8 +276,9 @@ def parse_manifest(path: Path) -> GateManifest:
     extra_top = set(data) - allowed_top
     if extra_top:
         raise ValueError(f"{path}: unknown top-level keys: {sorted(extra_top)}")
-    if data.get("version") != 1:
-        raise ValueError(f"{path}: manifest version must be 1, got {data.get('version')!r}")
+    version = data.get("version")
+    if not isinstance(version, int) or isinstance(version, bool) or version != 1:
+        raise ValueError(f"{path}: manifest version must be 1, got {version!r}")
     release = data.get("release")
     if not isinstance(release, str) or not release.strip():
         raise ValueError(f"{path}: `release` must be a non-empty string")
@@ -302,18 +342,20 @@ def judge_pairs(
         return {}
     unique_series: list[tuple[tuple[float, float], ...]] = []
     unique_priors: list[VariancePrior | None] = []
-    series_idx: dict[tuple[tuple[float, float], ...], int] = {}
+    series_idx: dict[tuple[tuple[tuple[float, float], ...], VariancePrior | None], int] = {}
     key_to_uid: list[int] = []
     for k in keys:
         seq = tuple(pairs_by_cell[k])
         if len(seq) < 3:
             raise ValueError(f"{k}: need at least 3 pairs, got {len(seq)}")
-        uid = series_idx.get(seq)
+        pr = prior.entries.get(k) if prior is not None else None
+        dedup_key = (seq, pr)
+        uid = series_idx.get(dedup_key)
         if uid is None:
             uid = len(unique_series)
-            series_idx[seq] = uid
+            series_idx[dedup_key] = uid
             unique_series.append(seq)
-            unique_priors.append(prior.entries.get(k) if prior is not None else None)
+            unique_priors.append(pr)
         key_to_uid.append(uid)
 
     tested: list[tuple[float, float]] = []
@@ -413,15 +455,24 @@ def load_paired_stage(stage_dir: Path, prior: PriorFile | None) -> tuple[str, di
     """Read and judge one stage directory (`run-*-old.tsv` + `run-*-new.tsv`).
 
     Fails closed on mismatched run-ID pair slots, non-quiet load, CPU mismatches,
-    or any cell missing from even one run file in the stage.
+    any cell missing from a base pair, or malformed adaptive extra-pair tiers
+    (`# adaptive tier: <T>`).
     """
     matched = _match_pair_files(stage_dir)
     cpu: str | None = None
-    expected_cells: set[str] | None = None
+    base_cells: set[str] | None = None
+    base_pair_count = 0
+    tier_cells: dict[int, set[str]] = {}
     pairs_by_cell: dict[str, list[tuple[float, float]]] = {}
     for old_p, new_p in matched:
         old_run = parse_samples_tsv(old_p)
         new_run = parse_samples_tsv(new_p)
+        if old_run.adaptive_tier != new_run.adaptive_tier:
+            raise ValueError(
+                f"{stage_dir}: mismatched `# adaptive tier:` between "
+                f"{old_p.name} ({old_run.adaptive_tier!r}) and {new_p.name} ({new_run.adaptive_tier!r})"
+            )
+        tier = old_run.adaptive_tier
         for run in (old_run, new_run):
             if not _acceptable_load(run.load):
                 raise ValueError(f"{run.path}: non-quiet load {run.load!r}")
@@ -429,24 +480,78 @@ def load_paired_stage(stage_dir: Path, prior: PriorFile | None) -> tuple[str, di
                 cpu = run.cpu_type
             elif cpu != run.cpu_type:
                 raise ValueError(f"{run.path}: CPU mismatch ({cpu!r} vs {run.cpu_type!r})")
-            cells = set(run.wall)
-            if not cells:
+            if not run.wall:
                 raise ValueError(f"{run.path}: contains 0 sample rows")
-            if expected_cells is None:
-                expected_cells = cells
-            elif cells != expected_cells:
-                missing = sorted(expected_cells - cells)
-                extra = sorted(cells - expected_cells)
+        old_cells = set(old_run.wall)
+        new_cells = set(new_run.wall)
+        if old_cells != new_cells:
+            missing = sorted(old_cells - new_cells)
+            extra = sorted(new_cells - old_cells)
+            raise ValueError(
+                f"{new_run.path}: cell set differs from paired {old_p.name} "
+                f"(missing={missing[:5]}, extra={extra[:5]})"
+            )
+        if tier is None:
+            base_pair_count += 1
+            if base_cells is None:
+                base_cells = old_cells
+            elif old_cells != base_cells:
+                missing = sorted(base_cells - old_cells)
+                extra = sorted(old_cells - base_cells)
                 raise ValueError(
-                    f"{run.path}: cell set differs from earlier runs "
+                    f"{old_run.path}: base cell set differs from earlier runs "
                     f"(missing={missing[:5]}, extra={extra[:5]})"
                 )
-        assert expected_cells is not None
-        for cell in expected_cells:
+        else:
+            if tier not in tier_cells:
+                tier_cells[tier] = old_cells
+            elif old_cells != tier_cells[tier]:
+                missing = sorted(tier_cells[tier] - old_cells)
+                extra = sorted(old_cells - tier_cells[tier])
+                raise ValueError(
+                    f"{old_run.path}: adaptive tier {tier} cell set differs from earlier tier runs "
+                    f"(missing={missing[:5]}, extra={extra[:5]})"
+                )
+        for cell in old_cells:
             pairs_by_cell.setdefault(cell, []).append((old_run.wall[cell], new_run.wall[cell]))
-    assert cpu is not None and expected_cells is not None
-    if prior is not None and prior.cpu_type != cpu:
-        raise ValueError(f"variance prior CPU {prior.cpu_type!r} does not match {stage_dir} CPU {cpu!r}")
+    if base_pair_count < 3 or base_cells is None:
+        raise ValueError(f"{stage_dir}: need >= 3 base old/new pairs (got {base_pair_count})")
+    for tier, cells in sorted(tier_cells.items()):
+        if tier <= base_pair_count:
+            raise ValueError(
+                f"{stage_dir}: adaptive tier {tier} does not exceed base pair count {base_pair_count}"
+            )
+        extra = sorted(cells - base_cells)
+        if extra:
+            raise ValueError(
+                f"{stage_dir}: adaptive tier {tier} contains cells absent from base pairs ({extra[:5]})"
+            )
+    if ADAPTIVE_MED_PAIRS in tier_cells and ADAPTIVE_HIGH_PAIRS in tier_cells:
+        not_nested = sorted(tier_cells[ADAPTIVE_HIGH_PAIRS] - tier_cells[ADAPTIVE_MED_PAIRS])
+        if not_nested:
+            raise ValueError(
+                f"{stage_dir}: adaptive tier {ADAPTIVE_HIGH_PAIRS} contains cells absent from tier "
+                f"{ADAPTIVE_MED_PAIRS} ({not_nested[:5]})"
+            )
+    for cell in sorted(base_cells):
+        expected = max((t for t, cs in tier_cells.items() if cell in cs), default=base_pair_count)
+        got = len(pairs_by_cell[cell])
+        if got != expected:
+            raise ValueError(
+                f"{stage_dir}: cell {cell} has {got} pairs (expected exact {expected})"
+            )
+    assert cpu is not None
+    if prior is not None:
+        if prior.cpu_type != cpu:
+            raise ValueError(f"variance prior CPU {prior.cpu_type!r} does not match {stage_dir} CPU {cpu!r}")
+        if tier_cells:
+            for cell in sorted(base_cells):
+                needed = adaptive_target_pairs(prior.entries.get(cell), base_pair_count)
+                got = len(pairs_by_cell[cell])
+                if got < needed:
+                    raise ValueError(
+                        f"{stage_dir}: adaptive cell {cell} has {got} pairs, below prior target {needed}"
+                    )
     return cpu, judge_pairs(pairs_by_cell, prior=prior)
 
 
@@ -619,7 +724,7 @@ def screen_against_baseline(
             metric = "wall-detrended"
         pr = prior.entries.get(k) if prior is not None else None
         if pr is not None and pr.df >= PRIOR_MIN_DF:
-            sd_single = max(math.sqrt(pr.log_var / 2.0), 0.01)
+            sd_single = max(math.sqrt(pr.log_var), 0.01)
         else:
             sd_single = 0.05
         z = detrended_log / sd_single

@@ -29,9 +29,11 @@ def make_tsv(
     *,
     load: str = "quiet: 0.00",
     pin: str = "",
+    adaptive_tier: int | None = None,
 ) -> str:
     pin_line = f"# measuring thread: {pin}\n" if pin else ""
-    out = [HEADER.format(cpu=cpu, load=load, pin_line=pin_line)]
+    tier_line = f"# adaptive tier: {adaptive_tier}\n" if adaptive_tier is not None else ""
+    out = [HEADER.format(cpu=cpu, load=load, pin_line=pin_line + tier_line)]
     for contender, scen, uc, pt, ns, cyc in rows:
         core = f"1000:{cyc}:16000:0:0:0:0:0:0:0,1000:{cyc}:16000:0:0:0:0:0:0:0" if cyc is not None else "-"
         out.append(f"{contender}\t{scen}\t{uc}\t{pt}\tB\t{ns}/64,{ns}/64\t0,1\t-\t-\t{core}\t0,0\n")
@@ -358,6 +360,239 @@ class ReleaseGateTests(unittest.TestCase):
                 ])
             self.assertEqual(rc_bad, 2)
             self.assertIn("top must be a positive integer", err.getvalue())
+
+    def test_adaptive_tier_valid_and_fail_closed_corruption(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            manifest = rg.GateManifest(release="v0.22.0", required_hosts=["h1"], allows=[])
+
+            # 1. Valid adaptive tier-16 run: 4 base pairs on 2 cells + 12 extra pairs on the noisy cell
+            #    catches a +20% noisy regression cleanly inside the same BH family.
+            h1 = root / "h1-slower"
+            h1.mkdir()
+            noisy_mults = [1.08, 1.21, 1.14, 1.38] * 4
+            for p in range(4):
+                write_pair(
+                    h1,
+                    p,
+                    make_tsv("EPYC", [
+                        ("blake3-servil-st", "solo", "OneMessage", "64 B", 1000, None),
+                        ("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None),
+                    ]),
+                    make_tsv("EPYC", [
+                        ("blake3-servil-st", "solo", "OneMessage", "64 B", 1000, None),
+                        ("blake3-servil-mt", "solo", "ContinuousBatches", "1024", int(1000 * noisy_mults[p]), None),
+                    ]),
+                )
+            for p in range(4, 16):
+                write_pair(
+                    h1,
+                    p,
+                    make_tsv(
+                        "EPYC",
+                        [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)],
+                        adaptive_tier=16,
+                    ),
+                    make_tsv(
+                        "EPYC",
+                        [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", int(1000 * noisy_mults[p]), None)],
+                        adaptive_tier=16,
+                    ),
+                )
+            passed, lines = rg.evaluate_gate(manifest, {"h1": h1})
+            self.assertFalse(passed)
+            self.assertIn("ContinuousBatches|1024", "\n".join(lines))
+
+            # 2. Incomplete adaptive tier (only 10 total pairs for `# adaptive tier: 16`) -> BLOCKED.
+            h2 = root / "h2-incomplete"
+            h2.mkdir()
+            for p in range(4):
+                write_pair(
+                    h2,
+                    p,
+                    make_tsv("EPYC", [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)]),
+                    make_tsv("EPYC", [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)]),
+                )
+            for p in range(4, 10):
+                write_pair(
+                    h2,
+                    p,
+                    make_tsv("EPYC", [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)], adaptive_tier=16),
+                    make_tsv("EPYC", [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)], adaptive_tier=16),
+                )
+            with self.assertRaisesRegex(ValueError, "expected exact 16"):
+                rg.load_paired_stage(h2, None)
+
+            # 2b. Excess pairs (`got = 17 > tier = 16`) -> BLOCKED.
+            h2b = root / "h2b-excess"
+            h2b.mkdir()
+            for p in range(4):
+                write_pair(
+                    h2b,
+                    p,
+                    make_tsv("EPYC", [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)]),
+                    make_tsv("EPYC", [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)]),
+                )
+            for p in range(4, 17):
+                write_pair(
+                    h2b,
+                    p,
+                    make_tsv("EPYC", [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)], adaptive_tier=16),
+                    make_tsv("EPYC", [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)], adaptive_tier=16),
+                )
+            with self.assertRaisesRegex(ValueError, "expected exact 16"):
+                rg.load_paired_stage(h2b, None)
+
+            # 2c. Unsupported `# adaptive tier: 12` header -> BLOCKED.
+            h2c = root / "h2c-bad-tier"
+            h2c.mkdir()
+            for p in range(4):
+                write_pair(
+                    h2c,
+                    p,
+                    make_tsv("EPYC", [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)]),
+                    make_tsv("EPYC", [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)]),
+                )
+            write_pair(
+                h2c,
+                4,
+                make_tsv("EPYC", [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)], adaptive_tier=12),
+                make_tsv("EPYC", [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)], adaptive_tier=12),
+            )
+            with self.assertRaisesRegex(ValueError, "must be one of"):
+                rg.load_paired_stage(h2c, None)
+
+            # 2d. Dropped tier-32 against active prior (prior says SD=0.14 -> 32 pairs, stage only ran 16) -> BLOCKED.
+            prior_32 = rg.PriorFile(
+                cpu_type="EPYC",
+                entries={
+                    "blake3-servil-mt|solo|ContinuousBatches|1024": rg.VariancePrior(log_var=0.14 * 0.14, df=20),
+                },
+            )
+            with self.assertRaisesRegex(ValueError, "below prior target 32"):
+                rg.load_paired_stage(h1, prior_32)
+
+            # 3. Mismatched `# adaptive tier:` between old and new -> BLOCKED.
+            h3 = root / "h3-mismatch"
+            h3.mkdir()
+            for p in range(4):
+                write_pair(
+                    h3,
+                    p,
+                    make_tsv("EPYC", [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)]),
+                    make_tsv("EPYC", [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)]),
+                )
+            write_pair(
+                h3,
+                4,
+                make_tsv("EPYC", [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)], adaptive_tier=16),
+                make_tsv("EPYC", [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)]),
+            )
+            with self.assertRaisesRegex(ValueError, "mismatched `# adaptive tier:`"):
+                rg.load_paired_stage(h3, None)
+
+            # 4. Adaptive tier containing cell absent from base pairs -> BLOCKED.
+            h4 = root / "h4-unknown-cell"
+            h4.mkdir()
+            for p in range(4):
+                write_pair(
+                    h4,
+                    p,
+                    make_tsv("EPYC", [("blake3-servil-st", "solo", "OneMessage", "64 B", 1000, None)]),
+                    make_tsv("EPYC", [("blake3-servil-st", "solo", "OneMessage", "64 B", 1000, None)]),
+                )
+            for p in range(4, 16):
+                write_pair(
+                    h4,
+                    p,
+                    make_tsv("EPYC", [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)], adaptive_tier=16),
+                    make_tsv("EPYC", [("blake3-servil-mt", "solo", "ContinuousBatches", "1024", 1000, None)], adaptive_tier=16),
+                )
+            with self.assertRaisesRegex(ValueError, "absent from base pairs"):
+                rg.load_paired_stage(h4, None)
+
+            # 5. Boolean (`version = true`) and float (`version = 1.0`) manifest versions rejected;
+            #    duplicate `# cpu type:` / `# load:` rejected.
+            for bad_ver in ("true", "1.0"):
+                bad_manifest = root / f"bad-ver-{bad_ver}.toml"
+                bad_manifest.write_text(f'version = {bad_ver}\nrelease = "v1"\nrequired_hosts = ["h1"]\n', encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "version must be 1"):
+                    rg.parse_manifest(bad_manifest)
+
+            dup_hdr = root / "dup-hdr.tsv"
+            dup_hdr.write_text(
+                "# bench-hashes samples v10\n"
+                "# cpu type: EPYC\n"
+                "# cpu type: EPYC\n"
+                "# load: quiet: 0.00\n"
+                "contender\tscenario\tuse_case\tpoint\tunit\tns/units\tstart ms\tcpu ns\tenergy nJ\tcore counts\tcpu\n"
+                "blake3-servil-st\tsolo\tOneMessage\t64 B\tB\t100/64\t0\t-\t-\t-\t0\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "duplicate `# cpu type:`"):
+                rg.parse_samples_tsv(dup_hdr)
+
+    def test_judge_pairs_distinguishes_equal_series_with_different_priors(self) -> None:
+        target = [(1000.0, 1130.0), (1000.0, 1180.0), (1000.0, 1220.0), (1000.0, 1275.0)]
+        pairs = {"a": list(target), "b": list(target)}
+        for i in range(500):
+            base = 1000.0 + i
+            pairs[f"lvl-{i:03d}"] = [
+                (base, base * 1.01),
+                (base, base * 0.99),
+                (base, base * 1.005),
+                (base, base * 0.995),
+            ]
+        prior = rg.PriorFile(cpu_type="EPYC", entries={"b": rg.VariancePrior(log_var=0.055 * 0.055, df=20)})
+        out = rg.judge_pairs(pairs, prior=prior)
+        self.assertEqual(out["a"][0], "level")
+        self.assertEqual(out["b"][0], "slower")
+
+    def test_mixed_n_bh_with_active_priors_matches_rust_parity(self) -> None:
+        # 498 quiet 4-pair cells + 1 marginal 4-pair cell (+18%, ~5.5% SD) + 1 noisy 16-pair cell (+20%, ~12% SD)
+        # all judged together in one combined M=500 BH family with active priors.
+        pairs: dict[str, list[tuple[float, float]]] = {}
+        priors: dict[str, rg.VariancePrior] = {}
+        for i in range(498):
+            base = 1000.0 + i
+            key = f"lvl-{i:03d}"
+            pairs[key] = [(base, base * 1.01), (base, base * 0.99), (base, base * 1.005), (base, base * 0.995)]
+            priors[key] = rg.VariancePrior(log_var=0.015 * 0.015, df=20)
+        pairs["marginal-4"] = [(1000.0, 1110.0), (1000.0, 1160.0), (1000.0, 1200.0), (1000.0, 1255.0)]
+        priors["marginal-4"] = rg.VariancePrior(log_var=0.055 * 0.055, df=20)
+        noisy_4 = [(1000.0, 1080.0), (1000.0, 1210.0), (1000.0, 1140.0), (1000.0, 1380.0)]
+        pairs["noisy-16"] = noisy_4 * 4
+        priors["noisy-16"] = rg.VariancePrior(log_var=0.12 * 0.12, df=20)
+
+        out = rg.judge_pairs(pairs, prior=rg.PriorFile(cpu_type="EPYC", entries=priors))
+        self.assertEqual(out["marginal-4"][0], "slower")
+        self.assertEqual(out["noisy-16"][0], "slower")
+        for i in range(498):
+            self.assertEqual(out[f"lvl-{i:03d}"][0], "level")
+
+    def test_screen_uses_two_run_log_ratio_sd_without_sqrt2_inflation(self) -> None:
+        # Prior paired SD = 0.08 (log_var = 0.0064). Observed +18% shift => log(1.18) = 0.1655.
+        # Under exact two-run SD (0.08): z = 0.1655 / 0.08 = 2.07 < 2.5 => NOT flagged.
+        # Under the erroneous sqrt(log_var / 2) = 0.0566: z = 2.93 >= 2.5 => would falsely flag!
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            base_p = root / "base.tsv"
+            cand_p = root / "cand.tsv"
+            base_p.write_text(make_tsv("EPYC", [("blake3-servil-st", "solo", "OneMessage", "64 B", 1000, 1000)]), encoding="utf-8")
+            cand_p.write_text(make_tsv("EPYC", [("blake3-servil-st", "solo", "OneMessage", "64 B", 1180, 1180)]), encoding="utf-8")
+            prior = rg.PriorFile(
+                cpu_type="EPYC",
+                entries={"blake3-servil-st|solo|OneMessage|64 B": rg.VariancePrior(log_var=0.08 * 0.08, df=20)},
+            )
+            _, suspects = rg.screen_against_baseline(rg.parse_samples_tsv(base_p), rg.parse_samples_tsv(cand_p), prior=prior)
+            self.assertEqual(suspects, [])
+
+            # A +25% shift => log(1.25) = 0.2231; z = 0.2231 / 0.08 = 2.79 >= 2.5 => flagged with sd_single == 0.08.
+            cand_hi = root / "cand_hi.tsv"
+            cand_hi.write_text(make_tsv("EPYC", [("blake3-servil-st", "solo", "OneMessage", "64 B", 1250, 1250)]), encoding="utf-8")
+            _, suspects_hi = rg.screen_against_baseline(rg.parse_samples_tsv(base_p), rg.parse_samples_tsv(cand_hi), prior=prior)
+            self.assertEqual(len(suspects_hi), 1)
+            self.assertAlmostEqual(suspects_hi[0].sd_single, 0.08, places=6)
 
 
 if __name__ == "__main__":

@@ -37,12 +37,16 @@
 //! 3. Runs `bench-hashes regress` over the pairs (LAYOUTS of them, a new
 //!    link a side for each): servil st and servil mt
 //!    (the code that changes) at the regression check's visits
-//!    (TO_CHECK_FOR_REGRESSIONS), judged all at once (clocks::summary).
-//! 4. When no cell is slower, runs the cells `regress` names as suspects
-//!    (level, the pairs' mean beyond the margin; at most 8) again on
-//!    SECOND_PAIRS process pairs (a new link a side for each), judged among
-//!    themselves: judged among every cell, a slowdown at one point is
-//!    level unless it is many times its pairs' spread (bench-hashes #66).
+//!    (TO_CHECK_FOR_REGRESSIONS), judged all at once (clocks::summary). When
+//!    `--variance-prior` is given on a same-bench check (not a probe), cells
+//!    whose historical SD exceeds 5% or 10% receive up to 16 or 32 fresh pairs
+//!    a priori and are judged in the same Benjamini-Hochberg family.
+//! 4. Whenever Stage 1 yields a verdict (0 or 1) and names remaining level
+//!    suspects (at most 8, instruction-moved or beyond the wall margin), runs
+//!    those suspects again on SECOND_PAIRS fresh process pairs (a new link a
+//!    side for each), judged among themselves, and combines both stages
+//!    fail-closed (a Stage-1 regression never prevents confirming the other
+//!    suspects, and a clean Stage 2 never erases a Stage-1 regression).
 //!
 //! A change to BLAKE3-Servil's API changes the bench with it, so one bench builds
 //! against one side alone: `--old-bench REV` builds the old side with this
@@ -322,13 +326,16 @@ pub fn command(arguments: &[String]) -> i32 {
         when_quiet,
         unpinned,
     } = parse_check_args(arguments);
-    let variance_prior = variance_prior.map(|p| {
-        // Validate readability and canonicalize before `run_regress` runs with `current_dir(bench)`.
-        let abs = canonicalize_path(&p)
-            .unwrap_or_else(|e| panic!("--variance-prior {}: {e}", p.display()));
-        let _ = crate::prior::VariancePriorFile::read(&abs);
-        abs
-    });
+    let (variance_prior, prior_file) = match variance_prior {
+        Some(p) => {
+            // Validate readability and canonicalize before `run_regress` runs with `current_dir(bench)`.
+            let abs = canonicalize_path(&p)
+                .unwrap_or_else(|e| panic!("--variance-prior {}: {e}", p.display()));
+            let parsed = crate::prior::VariancePriorFile::read(&abs);
+            (Some(abs), Some(parsed))
+        }
+        None => (None, None),
+    };
     if let Some(keep) = &keep {
         crate::prepare_keep_dir(keep);
     }
@@ -543,13 +550,20 @@ pub fn command(arguments: &[String]) -> i32 {
         None => subjects,
     };
     let contenders: Vec<String> = subjects.iter().map(|s| s.to_string()).collect();
-    let olds = layouts(&old_bench, &cache, "old", &old_exe, 0..layouts_a_side);
+    let adaptive_noisy = variance_prior.is_some() && !is_probe && old_bench_rev.is_none();
+    let stage1_layouts = stage1_layout_count(
+        prior_file.as_ref(),
+        &subjects,
+        layouts_a_side,
+        adaptive_noisy,
+    );
+    let olds = layouts(&old_bench, &cache, "old", &old_exe, 0..stage1_layouts);
     let news = layouts(
         &bench,
         &cache,
         "new",
         &new_exe,
-        layouts_a_side..2 * layouts_a_side,
+        stage1_layouts..2 * stage1_layouts,
     );
     // Each pair's runs on one CPU (regress's default, bench-hashes #69),
     // across two benches as within one: unpinned, the core a run happened
@@ -597,6 +611,9 @@ pub fn command(arguments: &[String]) -> i32 {
     if let Some(vp) = &variance_prior {
         regress.extend(["--variance-prior".to_string(), vp.display().to_string()]);
     }
+    if adaptive_noisy {
+        regress.push("--adaptive-noisy".into());
+    }
     regress.extend(pinning.iter().cloned());
     regress.extend(olds);
     regress.push("--".into());
@@ -617,17 +634,19 @@ pub fn command(arguments: &[String]) -> i32 {
         .find_map(|l| l.strip_prefix("regress: suspects: "))
         .map(|s| s.split(';').map(str::to_string).collect())
         .unwrap_or_default();
-    if code != 0 || suspects.is_empty() {
+    if code >= 2 || suspects.is_empty() {
         return code;
     }
-    // The second stage: the suspects on fresh layouts (seeds past both
-    // sides' first ones), judged among themselves.
+    // The second stage: the remaining level suspects on fresh layouts (seeds
+    // past both sides' first ones), judged among themselves. Runs even when
+    // Stage 1 already confirmed other regressions so one expected trade-off
+    // never locks out Stage-2 confirmation of the other suspects.
     eprintln!(
         "check: a second stage for {} suspects: {SECOND_PAIRS} run pairs, a new link layout a side for each: {}",
         suspects.len(),
         suspects.join(", ")
     );
-    let first = 2 * layouts_a_side;
+    let first = 2 * stage1_layouts;
     let olds = layouts(
         &old_bench,
         &cache,
@@ -659,7 +678,50 @@ pub fn command(arguments: &[String]) -> i32 {
     second.extend(olds);
     second.push("--".into());
     second.extend(news);
-    run_regress(&new_exe, &bench, &second).0
+    let second_code = run_regress(&new_exe, &bench, &second).0;
+    combine_stage_codes(code, second_code)
+}
+
+/// How many distinct link layouts per side Stage 1 needs: `base_layouts` by
+/// default, or up to `ADAPTIVE_MED_PAIRS` / `ADAPTIVE_HIGH_PAIRS` when
+/// `--adaptive-noisy` is enabled and the prior has high-variance cells for the
+/// participating subjects.
+fn stage1_layout_count(
+    prior: Option<&crate::prior::VariancePriorFile>,
+    subjects: &[&str],
+    base_layouts: usize,
+    adaptive_noisy: bool,
+) -> usize {
+    if !adaptive_noisy {
+        return base_layouts;
+    }
+    let Some(prior) = prior else {
+        return base_layouts;
+    };
+    prior
+        .entries
+        .iter()
+        .filter(|(k, _)| {
+            k.split('|')
+                .next()
+                .is_some_and(|contender| subjects.contains(&contender))
+        })
+        .map(|(_, p)| crate::adaptive_target_pairs(Some(*p), base_layouts))
+        .max()
+        .unwrap_or(base_layouts)
+}
+
+/// Combine Stage-1 (`0` or `1`) and Stage-2 (`0..=3`) exit codes fail-closed:
+/// - Stage-2 crash (`3`) or load abstention (`2`) takes precedence (suspects unresolved).
+/// - Otherwise `1` if either Stage 1 or Stage 2 confirmed a regression; `0` only if both are `0`.
+fn combine_stage_codes(stage1: i32, stage2: i32) -> i32 {
+    if stage2 >= 2 {
+        stage2
+    } else if stage1 == 1 || stage2 == 1 {
+        1
+    } else {
+        0
+    }
 }
 
 /// The scope flags `check`'s second stage passes to `regress`. When both
@@ -801,7 +863,7 @@ fn first_of(items: &[String], n: usize) -> String {
 /// The `--points` label of a cell's point, from the use case's name and the
 /// point as a cell key spells them ("IdleOneMessage", "256 B": "idle 256
 /// B"); None for a use case of another bench version.
-fn point_label(use_case: &str, point: &str) -> Option<String> {
+pub(crate) fn point_label(use_case: &str, point: &str) -> Option<String> {
     super::UseCase::ALL
         .into_iter()
         .find(|u| format!("{u:?}") == use_case)
@@ -3344,5 +3406,68 @@ mod tests {
             ["fn_beta", "entry", "fn_gamma", "fn_alpha"]
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn combine_stage_codes_is_fail_closed() {
+        assert_eq!(super::combine_stage_codes(0, 0), 0);
+        assert_eq!(super::combine_stage_codes(0, 1), 1);
+        assert_eq!(super::combine_stage_codes(1, 0), 1);
+        assert_eq!(super::combine_stage_codes(1, 1), 1);
+        assert_eq!(super::combine_stage_codes(0, 2), 2);
+        assert_eq!(super::combine_stage_codes(1, 2), 2);
+        assert_eq!(super::combine_stage_codes(0, 3), 3);
+        assert_eq!(super::combine_stage_codes(1, 3), 3);
+    }
+
+    #[test]
+    fn stage1_layout_count_scales_only_for_active_adaptive_subjects() {
+        use clocks::summary::VariancePrior;
+        let mut entries = std::collections::BTreeMap::new();
+        entries.insert(
+            "blake3-servil-mt|solo|ContinuousBatches|1024".into(),
+            VariancePrior {
+                log_var: 0.14 * 0.14,
+                df: 20,
+            },
+        );
+        entries.insert(
+            "blake3-servil-st|solo|OneMessage|64 B".into(),
+            VariancePrior {
+                log_var: 0.07 * 0.07,
+                df: 20,
+            },
+        );
+        let prior = crate::prior::VariancePriorFile {
+            cpu_type: "TestCPU".into(),
+            pooled_pairs: 20,
+            pooled_runs: 5,
+            entries,
+        };
+        assert_eq!(
+            super::stage1_layout_count(Some(&prior), &["blake3-servil-mt"], 4, false),
+            4
+        );
+        assert_eq!(
+            super::stage1_layout_count(None, &["blake3-servil-mt"], 4, true),
+            4
+        );
+        assert_eq!(
+            super::stage1_layout_count(Some(&prior), &["blake3-servil-st"], 4, true),
+            16
+        );
+        assert_eq!(
+            super::stage1_layout_count(
+                Some(&prior),
+                &["blake3-servil-st", "blake3-servil-mt"],
+                4,
+                true
+            ),
+            32
+        );
+        assert_eq!(
+            super::stage1_layout_count(Some(&prior), &["blake3-official"], 4, true),
+            4
+        );
     }
 }
