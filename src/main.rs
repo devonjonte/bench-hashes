@@ -4846,6 +4846,68 @@ fn observe_call(call: &'static str) {
     CALLS.with(|calls| calls.borrow_mut().push(call));
 }
 
+trait HashMultithreadedInput<'a>: Copy {
+    fn from_blocks(blocks: blake3_servil::throughput::Blocks<'a>) -> Self;
+    fn prepare_mut(buf: &'a mut [blake3_servil::throughput::Block], len: usize) -> Self;
+}
+
+impl<'a> HashMultithreadedInput<'a> for blake3_servil::throughput::Blocks<'a> {
+    #[inline(always)]
+    fn from_blocks(blocks: Self) -> Self {
+        blocks
+    }
+
+    #[inline(always)]
+    fn prepare_mut(buf: &'a mut [blake3_servil::throughput::Block], len: usize) -> Self {
+        blake3_servil::throughput::Blocks::from_mut(buf, len)
+    }
+}
+
+impl<'a> HashMultithreadedInput<'a> for &'a [u8] {
+    #[inline(always)]
+    fn from_blocks(blocks: blake3_servil::throughput::Blocks<'a>) -> Self {
+        &blake3_servil::throughput::Block::bytes(blocks.blocks())[..blocks.len()]
+    }
+
+    #[inline(always)]
+    fn prepare_mut(buf: &'a mut [blake3_servil::throughput::Block], len: usize) -> Self {
+        &blake3_servil::throughput::Block::bytes(buf)[..len]
+    }
+}
+
+#[inline(always)]
+fn call_hash_multithreaded<'a, A: HashMultithreadedInput<'a>>(
+    f: fn(blake3_servil::Mode, A) -> blake3_servil::Hash,
+    mode: blake3_servil::Mode,
+    blocks: blake3_servil::throughput::Blocks<'a>,
+) -> blake3_servil::Hash {
+    f(mode, A::from_blocks(blocks))
+}
+
+#[inline(always)]
+fn run_hash_multithreaded_loop<'a, A: HashMultithreadedInput<'a>>(
+    f: fn(blake3_servil::Mode, A) -> blake3_servil::Hash,
+    blocks: blake3_servil::throughput::Blocks<'a>,
+    iterations: usize,
+    mut consume: impl FnMut(&[u8]),
+) {
+    let input = A::from_blocks(blocks);
+    for _ in 0..iterations {
+        let hash = f(blake3_servil::Mode::Plain, black_box(input));
+        consume(hash.as_bytes());
+    }
+}
+
+#[inline(always)]
+fn call_hash_multithreaded_lent<'a, A: HashMultithreadedInput<'a>>(
+    f: fn(blake3_servil::Mode, A) -> blake3_servil::Hash,
+    buf: &'a mut [blake3_servil::throughput::Block],
+    len: usize,
+) -> blake3_servil::Hash {
+    let input = A::prepare_mut(buf, len);
+    f(blake3_servil::Mode::Plain, black_box(input))
+}
+
 /// One whole message through the contender's plain API: the message's
 /// `len` bytes, from the whole blocks it comes in (UseCase::in_blocks), which
 /// servil's throughput call takes as they are. Selection happens
@@ -4864,7 +4926,8 @@ fn one_message_call(algorithm: Algorithm) -> fn(&[blake3_servil::throughput::Blo
         },
         Algorithm::Blake3ServilMt => |blocks, len| {
             use_digest(
-                blake3_servil::throughput::hash_multithreaded(
+                call_hash_multithreaded(
+                    blake3_servil::throughput::hash_multithreaded,
                     blake3_servil::Mode::Plain,
                     servil_blocks_msg(blocks, len),
                 )
@@ -5273,19 +5336,21 @@ fn hash_messages(
         )
     {
         let blocks = servil_blocks_msg(blocks.unwrap_or_else(|| servil_blocks(input)), message_len);
-        for _ in 0..iterations {
-            let hash = if algorithm == Algorithm::Blake3ServilMt {
-                blake3_servil::throughput::hash_multithreaded(
+        if algorithm == Algorithm::Blake3ServilMt {
+            run_hash_multithreaded_loop(
+                blake3_servil::throughput::hash_multithreaded,
+                blocks,
+                iterations,
+                consume,
+            );
+        } else {
+            for _ in 0..iterations {
+                let hash = blake3_servil::throughput::hash_blocks(
                     blake3_servil::Mode::Plain,
                     black_box(blocks),
-                )
-            } else {
-                blake3_servil::throughput::hash_blocks(
-                    blake3_servil::Mode::Plain,
-                    black_box(blocks),
-                )
-            };
-            consume(hash.as_bytes());
+                );
+                consume(hash.as_bytes());
+            }
         }
         return;
     }
@@ -6402,13 +6467,14 @@ fn hash_lent(
         for _ in 0..iterations {
             let bytes = blake3_servil::throughput::Block::bytes_mut(&mut block_buf);
             bytes[..len].copy_from_slice(black_box(msg));
-            let blocks = blake3_servil::throughput::Blocks::from_mut(&mut block_buf, len);
             let hash = if algorithm == Algorithm::Blake3ServilMt {
-                blake3_servil::throughput::hash_multithreaded(
-                    blake3_servil::Mode::Plain,
-                    black_box(blocks),
+                call_hash_multithreaded_lent(
+                    blake3_servil::throughput::hash_multithreaded,
+                    &mut block_buf,
+                    len,
                 )
             } else {
+                let blocks = blake3_servil::throughput::Blocks::from_mut(&mut block_buf, len);
                 blake3_servil::throughput::hash_blocks(
                     blake3_servil::Mode::Plain,
                     black_box(blocks),
