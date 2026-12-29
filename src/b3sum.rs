@@ -188,7 +188,7 @@ fn size_label(len: u64) -> String {
 /// alike on every machine and incompressible (a filesystem or a drive that
 /// compresses would read zeros from storage almost for free).
 fn contents(name: &str) -> blake3_servil::OutputReader {
-    let mut hasher = blake3_servil::convenience::Hasher::new(blake3_servil::Mode::Plain, None);
+    let mut hasher = crate::new_servil_hasher(blake3_servil::Mode::Plain);
     hasher.update(name.as_bytes());
     hasher.finalize_xof()
 }

@@ -4846,6 +4846,157 @@ fn observe_call(call: &'static str) {
     CALLS.with(|calls| calls.borrow_mut().push(call));
 }
 
+pub(crate) struct TwoArgs;
+pub(crate) struct OneArg;
+
+pub(crate) trait HasherCtor<'a, M> {
+    fn call(self, mode: blake3_servil::Mode<'a>) -> blake3_servil::convenience::Hasher;
+}
+
+impl<'a, F: FnOnce(blake3_servil::Mode<'a>, Option<u64>) -> blake3_servil::convenience::Hasher>
+    HasherCtor<'a, TwoArgs> for F
+{
+    #[inline(always)]
+    fn call(self, mode: blake3_servil::Mode<'a>) -> blake3_servil::convenience::Hasher {
+        self(mode, None)
+    }
+}
+
+impl<'a, F: FnOnce(blake3_servil::Mode<'a>) -> blake3_servil::convenience::Hasher>
+    HasherCtor<'a, OneArg> for F
+{
+    #[inline(always)]
+    fn call(self, mode: blake3_servil::Mode<'a>) -> blake3_servil::convenience::Hasher {
+        self(mode)
+    }
+}
+
+#[inline(always)]
+pub(crate) fn new_servil_hasher(
+    mode: blake3_servil::Mode<'_>,
+) -> blake3_servil::convenience::Hasher {
+    HasherCtor::call(blake3_servil::convenience::Hasher::new, mode)
+}
+
+pub(crate) struct ThreeArgs;
+
+pub(crate) trait FinalizeEachCall<'h, M> {
+    fn call(
+        self,
+        hashers: &'h mut [blake3_servil::convenience::Hasher],
+        ended: &[usize],
+        out: &mut [[u8; 32]],
+    );
+}
+
+impl<'h, F: FnOnce(&'h mut [blake3_servil::convenience::Hasher], &[usize], &mut [[u8; 32]])>
+    FinalizeEachCall<'h, ThreeArgs> for (F, F)
+{
+    #[inline(always)]
+    fn call(
+        self,
+        hashers: &'h mut [blake3_servil::convenience::Hasher],
+        ended: &[usize],
+        out: &mut [[u8; 32]],
+    ) {
+        (self.0)(hashers, ended, out);
+    }
+}
+
+impl<
+        'h,
+        FD: FnOnce(&'h mut [blake3_servil::convenience::Hasher], &mut [[u8; 32]]),
+        FR: FnOnce(&mut [&'h mut blake3_servil::convenience::Hasher], &mut [[u8; 32]]),
+    > FinalizeEachCall<'h, TwoArgs> for (FD, FR)
+{
+    #[inline(always)]
+    fn call(
+        self,
+        hashers: &'h mut [blake3_servil::convenience::Hasher],
+        ended: &[usize],
+        out: &mut [[u8; 32]],
+    ) {
+        let Some(&first) = ended.first() else {
+            return;
+        };
+        // Fast path 1 (zero alloc, zero indirection): `ended` is a contiguous range
+        // `first..first + ended.len()` (e.g. `SMALL_ARRIVALS` 1024 x 1 KiB).
+        if ended.iter().enumerate().all(|(p, &idx)| idx == first + p) {
+            (self.0)(&mut hashers[first..first + ended.len()], out);
+            return;
+        }
+        // Fast path 2 (zero heap alloc for <= 64, single pass): `ended` is strictly ascending
+        // (e.g. `INTERLEAVED` 256 where `turn_pieces = 64` divides `open = 256`).
+        if ended.windows(2).all(|w| w[0] < w[1]) {
+            const STACK: usize = 64;
+            if ended.len() <= STACK {
+                let mut buf: [core::mem::MaybeUninit<&'h mut blake3_servil::convenience::Hasher>;
+                    STACK] = [const { core::mem::MaybeUninit::uninit() }; STACK];
+                let mut rest = hashers;
+                let mut base = 0usize;
+                for (slot, &idx) in buf[..ended.len()].iter_mut().zip(ended.iter()) {
+                    let (_, tail) = rest.split_at_mut(idx - base);
+                    let (head, after) = tail.split_first_mut().expect("ended index in bounds");
+                    slot.write(head);
+                    rest = after;
+                    base = idx + 1;
+                }
+                // Sound: every slot in `buf[..ended.len()]` was just initialized with a unique `&mut Hasher`.
+                let refs = unsafe {
+                    core::slice::from_raw_parts_mut(
+                        buf.as_mut_ptr()
+                            .cast::<&'h mut blake3_servil::convenience::Hasher>(),
+                        ended.len(),
+                    )
+                };
+                (self.1)(refs, out);
+                return;
+            }
+            let mut refs: Vec<&'h mut blake3_servil::convenience::Hasher> =
+                Vec::with_capacity(ended.len());
+            let mut rest = hashers;
+            let mut base = 0usize;
+            for &idx in ended {
+                let (_, tail) = rest.split_at_mut(idx - base);
+                let (head, after) = tail.split_first_mut().expect("ended index in bounds");
+                refs.push(head);
+                rest = after;
+                base = idx + 1;
+            }
+            (self.1)(&mut refs, out);
+            return;
+        }
+        // General fallback for non-ascending `ended` indices.
+        let mut order: Vec<(usize, usize)> = ended.iter().copied().enumerate().collect();
+        order.sort_unstable_by_key(|&(_, idx)| idx);
+        let mut slots: Vec<Option<&'h mut blake3_servil::convenience::Hasher>> =
+            (0..ended.len()).map(|_| None).collect();
+        let mut rest = hashers;
+        let mut base = 0usize;
+        for (orig_pos, idx) in order {
+            let rel = idx.checked_sub(base).expect("duplicate ended index");
+            let (_, tail) = rest.split_at_mut(rel);
+            let (head, after) = tail.split_first_mut().expect("ended index in bounds");
+            slots[orig_pos] = Some(head);
+            rest = after;
+            base = idx + 1;
+        }
+        let mut refs: Vec<&'h mut blake3_servil::convenience::Hasher> =
+            slots.into_iter().map(Option::unwrap).collect();
+        (self.1)(&mut refs, out);
+    }
+}
+
+#[inline(always)]
+fn call_finalize_each<'h, M, F: FinalizeEachCall<'h, M>>(
+    f: F,
+    hashers: &'h mut [blake3_servil::convenience::Hasher],
+    ended: &[usize],
+    out: &mut [[u8; 32]],
+) {
+    f.call(hashers, ended, out);
+}
+
 trait HashMultithreadedInput<'a>: Copy {
     fn from_blocks(blocks: blake3_servil::throughput::Blocks<'a>) -> Self;
     fn prepare_mut(buf: &'a mut [blake3_servil::throughput::Block], len: usize) -> Self;
@@ -5903,14 +6054,22 @@ fn hash_interleaved(
                 input,
                 budget,
                 iterations,
-                || blake3_servil::convenience::Hasher::new(blake3_servil::Mode::Plain, None),
+                || new_servil_hasher(blake3_servil::Mode::Plain),
                 read_into_buffer(spec, update),
                 move |hashers: &mut [blake3_servil::convenience::Hasher],
                       ended: &[usize],
                       consume: &mut dyn FnMut(&[u8])| {
                     digests.resize(ended.len(), [0u8; 32]);
                     // finalize_each resets the ended hashers for their next message.
-                    blake3_servil::throughput::finalize_each(hashers, ended, &mut digests);
+                    call_finalize_each(
+                        (
+                            blake3_servil::throughput::finalize_each,
+                            blake3_servil::throughput::finalize_each,
+                        ),
+                        hashers,
+                        ended,
+                        &mut digests,
+                    );
                     for digest in &digests {
                         consume(digest);
                     }
@@ -6368,8 +6527,7 @@ fn hash_continuous_keyed_messages(
         let buffer = &mut buffers[0];
         match algorithm {
             Algorithm::Blake3ServilSt => {
-                let mut hasher =
-                    blake3_servil::convenience::Hasher::new(blake3_servil::Mode::Keyed(key), None);
+                let mut hasher = new_servil_hasher(blake3_servil::Mode::Keyed(key));
                 for piece in black_box(input).chunks(PIECE_LEN) {
                     buffer.clear();
                     buffer.extend_from_slice(piece);

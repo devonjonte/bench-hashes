@@ -27,7 +27,7 @@ pub(crate) fn hash(algorithm: Algorithm, pieces: Pieces, mut consume: impl FnMut
             consume(h.finalize().as_bytes());
         }
         Algorithm::Blake3ServilSt | Algorithm::Blake3ServilMt => {
-            let mut h = blake3_servil::convenience::Hasher::new(blake3_servil::Mode::Plain, None);
+            let mut h = crate::new_servil_hasher(blake3_servil::Mode::Plain);
             pieces(&mut |p| {
                 if algorithm == Algorithm::Blake3ServilSt {
                     #[cfg(test)]
