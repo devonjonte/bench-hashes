@@ -18,6 +18,15 @@ const KIB: u64 = 1024;
 const MIB: u64 = 1024 * KIB;
 const GIB: u64 = 1024 * MIB;
 
+fn hex_lower(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut s = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        let _ = write!(&mut s, "{b:02x}");
+    }
+    s
+}
+
 // ---------- Inputs ----------
 
 /// One input: the files one b3sum run hashes, all its arguments.
@@ -578,9 +587,7 @@ fn contender(spec: &str) -> Contender {
         name: name.to_owned(),
         builds: vec![Build {
             program,
-            digest: blake3_servil::convenience::hash(&bytes)
-                .to_hex()
-                .to_string(),
+            digest: hex_lower(blake3_servil::convenience::hash(&bytes).as_bytes()),
         }],
         args: words.collect(),
         // The first line: GNU tools follow theirs with copyright lines.
@@ -1302,7 +1309,7 @@ mod tests {
         let mut first = [0u8; 32];
         contents("").fill(&mut first);
         assert_eq!(
-            blake3_servil::Hash::from(first).to_hex().as_str(),
+            hex_lower(&first),
             "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
         );
     }
