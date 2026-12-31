@@ -1234,20 +1234,19 @@ pub fn build_against(checkout: &Path, bench: &Path, target: &Path, name: &str) -
     let commit = git(checkout, &["rev-parse", "HEAD"]);
     let copy = bench_copy(target);
     copy_bench(bench, &copy);
+    let (_crate_dir, pkg_name) = servil_crate(checkout);
+    retarget_copy_manifests(&copy, pkg_name);
     let target = target.to_path_buf();
     let patch_fork = fork_patch(&copy, &checkout);
     // The side's lock: the bench's, with BLAKE3-Servil taken from the worktree.
-    // Cargo patches at the locked version only, so a version change wants
-    // `cargo update -p blake3-servil`.
+    // Cargo patches at the locked version only, so a version or package-name
+    // change wants `cargo update`.
+    let mut update_args: Vec<&str> = vec!["--config", &patch_fork, "update", "--quiet"];
+    if pkg_name == "blake3-servil" {
+        update_args.extend(["-p", "blake3-servil"]);
+    }
     let out = Command::new("cargo")
-        .args([
-            "--config",
-            &patch_fork,
-            "update",
-            "--quiet",
-            "-p",
-            "blake3-servil",
-        ])
+        .args(&update_args)
         .current_dir(&copy)
         .env("CARGO_TARGET_DIR", &target)
         .env("BENCH_HASHES_CHECKOUT", bench)
@@ -1297,13 +1296,14 @@ pub fn build_against(checkout: &Path, bench: &Path, target: &Path, name: &str) -
     // BLAKE3-Servil must come from the side's checkout, never the commit the
     // bench's lock pins: Cargo names each package's source as it builds.
     let lock = std::fs::read_to_string(copy.join("Cargo.lock")).expect("the side's lock");
+    let pkg_line = format!("name = \"{pkg_name}\"");
     let entry = lock
         .split("[[package]]")
-        .find(|p| p.contains("name = \"blake3-servil\""))
-        .expect("the lock names blake3-servil");
+        .find(|p| p.contains(&pkg_line))
+        .unwrap_or_else(|| panic!("the lock names {pkg_name}"));
     assert!(
         !entry.contains("source = "),
-        "check: {name}: the bench built blake3-servil from its pinned source, not the checkout {}:\n{entry}",
+        "check: {name}: the bench built {pkg_name} from its pinned source, not the checkout {}:\n{entry}",
         checkout.display()
     );
     require_sme2_kernel(&exe);
@@ -2322,36 +2322,84 @@ fn fork_patch(copy: &Path, checkout: &Path) -> String {
         .find_map(|l| l.trim().strip_prefix("git = "))
         .expect("blake3-servil comes by git")
         .trim_matches('"');
-    let escaped = servil_crate(checkout)
-        .display()
-        .to_string()
-        .replace('\\', "\\\\");
-    format!("patch.\"{git}\".blake3-servil.path=\"{escaped}\"")
+    let (dir, pkg_name) = servil_crate(checkout);
+    let escaped = dir.display().to_string().replace('\\', "\\\\");
+    format!("patch.\"{git}\".{pkg_name}.path=\"{escaped}\"")
 }
 
-/// Where the `blake3-servil` crate sits in a checkout of BLAKE3-Servil's
-/// repository: its root while the library is one crate, `threads/` where
-/// the root is `blake3-servil-core` and the crate of that name is the one
-/// on top of it (BLAKE3 #335). Read from the manifests' package names.
-fn servil_crate(checkout: &Path) -> std::path::PathBuf {
-    let named = |dir: &Path| {
-        std::fs::read_to_string(dir.join("Cargo.toml")).is_ok_and(|manifest| {
-            manifest
-                .lines()
-                .skip_while(|l| l.trim() != "[package]")
-                .find_map(|l| l.trim().strip_prefix("name = "))
-                .is_some_and(|name| name.trim_matches('"') == "blake3-servil")
-        })
+/// Retarget the temporary bench copy's `[dependencies.blake3-servil]` entries
+/// (root `Cargo.toml` and `default-profile-probe/Cargo.toml`) to `package =
+/// "blake3-servil-multithreaded"` when building against a post-BLAKE3#852
+/// checkout, keeping Rust `blake3_servil::` imports unchanged across both
+/// pre-#852 (`blake3-servil`) and post-#852 (`blake3-servil-multithreaded`)
+/// commits.
+fn retarget_copy_manifests(copy: &Path, pkg_name: &str) {
+    if pkg_name == "blake3-servil" {
+        return;
+    }
+    let root_path = copy.join("Cargo.toml");
+    let root_toml = std::fs::read_to_string(&root_path).expect("the bench copy's Cargo.toml");
+    let pkg_line = format!("package = \"{pkg_name}\"");
+    if !root_toml.contains(&pkg_line) {
+        let updated = root_toml.replacen(
+            "[dependencies.blake3-servil]\n",
+            &format!("[dependencies.blake3-servil]\n{pkg_line}\n"),
+            1,
+        );
+        assert_ne!(
+            updated, root_toml,
+            "missing [dependencies.blake3-servil] in bench copy"
+        );
+        std::fs::write(&root_path, updated).expect("write retargeted bench copy Cargo.toml");
+    }
+    let probe_path = copy.join("default-profile-probe/Cargo.toml");
+    if probe_path.is_file() {
+        let probe_toml =
+            std::fs::read_to_string(&probe_path).expect("the bench copy's probe Cargo.toml");
+        if !probe_toml.contains(&pkg_line) {
+            let updated = probe_toml.replacen(
+                "blake3-servil = { ",
+                &format!("blake3-servil = {{ {pkg_line}, "),
+                1,
+            );
+            assert_ne!(
+                updated, probe_toml,
+                "missing blake3-servil dep in probe Cargo.toml"
+            );
+            std::fs::write(&probe_path, updated)
+                .expect("write retargeted default-profile-probe Cargo.toml");
+        }
+    }
+}
+
+/// Where the multithreaded BLAKE3-Servil crate sits in a checkout of
+/// BLAKE3-Servil's repository, and its Cargo package name:
+/// - `threads/` named `blake3-servil-multithreaded` (BLAKE3 #852 and later),
+/// - `threads/` named `blake3-servil` (BLAKE3 #335 through 0.21.x), or
+/// - repository root named `blake3-servil` (pre-#335 single-crate layout).
+fn servil_crate(checkout: &Path) -> (std::path::PathBuf, &'static str) {
+    let pkg_name = |dir: &Path| -> Option<&'static str> {
+        let manifest = std::fs::read_to_string(dir.join("Cargo.toml")).ok()?;
+        let name = manifest
+            .lines()
+            .skip_while(|l| l.trim() != "[package]")
+            .find_map(|l| l.trim().strip_prefix("name = "))?
+            .trim_matches('"');
+        match name {
+            "blake3-servil-multithreaded" => Some("blake3-servil-multithreaded"),
+            "blake3-servil" => Some("blake3-servil"),
+            _ => None,
+        }
     };
-    [checkout.to_owned(), checkout.join("threads")]
-        .into_iter()
-        .find(|dir| named(dir))
-        .unwrap_or_else(|| {
-            panic!(
-                "{}: no crate named blake3-servil at its root or in threads/",
-                checkout.display()
-            )
-        })
+    for dir in [checkout.to_owned(), checkout.join("threads")] {
+        if let Some(name) = pkg_name(&dir) {
+            return (dir, name);
+        }
+    }
+    panic!(
+        "{}: no crate named blake3-servil or blake3-servil-multithreaded at its root or in threads/",
+        checkout.display()
+    );
 }
 
 #[cfg(test)]
@@ -2472,12 +2520,21 @@ mod tests {
         };
         write("one", "blake3-servil");
         write("one/threads", "something-else");
-        assert_eq!(super::servil_crate(&dir.join("one")), dir.join("one"));
+        assert_eq!(
+            super::servil_crate(&dir.join("one")),
+            (dir.join("one"), "blake3-servil")
+        );
         write("two", "blake3-servil-core");
         write("two/threads", "blake3-servil");
         assert_eq!(
             super::servil_crate(&dir.join("two")),
-            dir.join("two/threads")
+            (dir.join("two/threads"), "blake3-servil")
+        );
+        write("three", "blake3-servil-core");
+        write("three/threads", "blake3-servil-multithreaded");
+        assert_eq!(
+            super::servil_crate(&dir.join("three")),
+            (dir.join("three/threads"), "blake3-servil-multithreaded")
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -2875,6 +2932,38 @@ mod tests {
             super::fork_patch(&copy, &checkout),
             format!(
                 "patch.\"https://example.org/B3\".blake3-servil.path=\"{}\"",
+                checkout
+                    .join("threads")
+                    .display()
+                    .to_string()
+                    .replace('\\', "\\\\")
+            )
+        );
+        // Post-BLAKE3#852 checkout where threads/ is named `blake3-servil-multithreaded`:
+        std::fs::write(
+            checkout.join("threads/Cargo.toml"),
+            "[package]\nname = \"blake3-servil-multithreaded\"\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(copy.join("default-profile-probe")).unwrap();
+        std::fs::write(
+            copy.join("default-profile-probe/Cargo.toml"),
+            "[package]\nname = \"default-profile-probe\"\n\n[dependencies]\nblake3-servil = { git = \"https://example.org/B3\", rev = \"abc\" }\n",
+        )
+        .unwrap();
+        super::retarget_copy_manifests(&copy, "blake3-servil-multithreaded");
+        assert!(std::fs::read_to_string(copy.join("Cargo.toml"))
+            .unwrap()
+            .contains("package = \"blake3-servil-multithreaded\""));
+        assert!(
+            std::fs::read_to_string(copy.join("default-profile-probe/Cargo.toml"))
+                .unwrap()
+                .contains("blake3-servil = { package = \"blake3-servil-multithreaded\", ")
+        );
+        assert_eq!(
+            super::fork_patch(&copy, &checkout),
+            format!(
+                "patch.\"https://example.org/B3\".blake3-servil-multithreaded.path=\"{}\"",
                 checkout
                     .join("threads")
                     .display()

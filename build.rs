@@ -384,7 +384,7 @@ fn git_state(repository: &Path, skip: &[&str]) -> GitState {
 /// The packages whose provenance has a line of its own
 /// (BLAKE3_SERVIL_SOURCE_INFO), naming a local checkout and its state when
 /// a `--config` patch replaces their git source.
-const RECORDED_ELSEWHERE: [&str; 1] = ["blake3-servil"];
+const RECORDED_ELSEWHERE: [&str; 2] = ["blake3-servil", "blake3-servil-multithreaded"];
 
 /*
  * A `--config` patch that points blake3-servil at a local checkout makes
@@ -518,8 +518,9 @@ fn servil_build_version(lock: &str, version: &str, commit: &str, clean: bool) ->
 }
 
 fn emit_servil_package(lock: &str) {
-    let block =
-        package_block(lock, "blake3-servil").expect("blake3-servil must be present in Cargo.lock");
+    let block = package_block(lock, "blake3-servil-multithreaded")
+        .or_else(|| package_block(lock, "blake3-servil"))
+        .expect("blake3-servil or blake3-servil-multithreaded must be present in Cargo.lock");
     let version = quoted_field(block, "version").expect("Cargo.lock package must have a version");
 
     let description = match quoted_field(block, "source") {
