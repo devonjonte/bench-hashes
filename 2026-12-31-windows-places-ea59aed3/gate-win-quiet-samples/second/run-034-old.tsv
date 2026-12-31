@@ -1,0 +1,46 @@
+# bench-hashes samples v10
+# timestamp: 2026-12-31 05:29:22 UTC
+# bench-hashes version: 0.24.0+70970a7414b5bbb1f14db73138a764dd84d3da18
+# bench-hashes source: https://github.com/servil-software-factory/bench-hashes
+# git commit: 5183a496e154f2f457eb0faa795c3de93c387d9b
+# git clean status: clean
+# blake3-servil version: 0.21.0+dev.82026b3bdd4b767f3e75ce03ae5ec940001d6754
+# dependency lock: blake3 ccf3796de48f78e4af4db169ad5baf80aa4cef0f3fbfa0384ab7db49aa7884e1 of Cargo.lock
+# rust compiler: rustc 1.99.1 (58cf8f9c3 2026-10-13)
+# c compiler: cc: cc: no version
+# rustflags: none
+# build target: x86_64-pc-windows-msvc
+# target features: cmpxchg16b,fxsr,sse,sse2,sse3
+# sample clock: QueryPerformanceCounter (monotonic hardware counter, no NTP slew)
+# clocks source: clocks 0.1.0; this repository's clocks/, at its commit
+# cpu type: AMD Ryzen 9 3900X 12-Core Processor
+# cpu count: 24
+# os type: windows11-26100
+# cpu identity: model name: AMD Ryzen 9 3900X 12-Core Processor · cpuid: family 23 model 113 stepping 0
+# idle states: not reported by this OS
+# effective idle states: not measured (no cstate_core counters readable here)
+# idle control: none (no cpuidle states the bench can switch off: run as root for the controlled cells)
+# shared placements: one cache: none; two caches: none; the OS places the copies
+# counts read overhead: not measured
+# source blake3-servil-st: blake3-servil (local checkout); source https://github.com/servil-software-factory/BLAKE3; branch HEAD; commit 82026b3bdd4b767f3e75ce03ae5ec940001d6754; clean
+# source blake3-servil-mt: blake3-servil (local checkout); source https://github.com/servil-software-factory/BLAKE3; branch HEAD; commit 82026b3bdd4b767f3e75ce03ae5ec940001d6754; clean
+# contenders: --cells blake3-servil-mt|idle 1536 B;blake3-servil-mt|idle 4470 B;blake3-servil-st|brief idle 1536 B;blake3-servil-st|idle 1024;blake3-servil-st|idle 4 KiB;blake3-servil-st|idle 512;blake3-servil-st|idle 512 B;blake3-servil-st|idle 64
+# rounds: 24
+# measuring thread: placed by the OS
+# sample sizes: from C:\Users\devon\AppData\Local\Temp\bench-hashes-regress-sizes-22044-old-side.tsv (--sizes)
+# buffers owned: where a contender makes the same calls as with buffers lent, one measurement, shown in both rows
+# nonstop train: 100 ms warm-up, 6 samples a visit
+# points: 512 B,1536 B,4 KiB,4470 B,64,512,1024,1536 B
+# power: mains power, no battery
+# load: quiet: other programs kept 0.03 CPUs busy on average, 0.06 in the busiest window
+# load measured by: bench-hashes regress, around the run (the windows below are the run's own)
+# load windows (start ms-end ms:other milli-CPUs:steal milli-CPUs): 0-1002:62:0,1002-2313:11:0
+contender	scenario	use_case	point	unit	ns/units	start ms	cpu ns	energy nJ	core counts	cpu
+blake3-servil-st	solo	IdleOneMessage	512 B	B	2400/1024,45300/1024,7100/1024,5200/1024,4500/1024,2300/1024,3200/1024,2600/1024,4100/1024,5000/1024,4700/1024,4800/1024,2400/1024,5500/1024,4800/1024,5300/1024,8000/1024,4900/1024,8200/1024,7300/1024,7600/1024,4800/1024,2300/1024,4400/1024	136,301,377,456,535,610,690,769,863,1028,1103,1183,1263,1339,1419,1500,1591,1754,1829,1910,1991,2065,2143,2223	-	-	-	-
+blake3-servil-st	solo	IdleOneMessage	4 KiB	B	8800/4096,11700/4096,2700/4096,2900/4096,3100/4096,3500/4096,3000/4096,8600/4096,3000/4096,3100/4096,2900/4096,3000/4096,8700/4096,8900/4096,4700/4096,3100/4096,2900/4096,2500/4096,3000/4096,10400/4096,5400/4096,3000/4096,2500/4096,9500/4096	168,241,318,487,567,642,722,802,895,971,1044,1216,1295,1371,1452,1532,1622,1696,1770,1943,2023,2097,2175,2255	-	-	-	-
+blake3-servil-st	solo	IdleManyMessages	64	msg	4000/128,7300/128,16700/128,3900/128,8800/128,10600/128,4100/128,10700/128,7200/128,3800/128,4000/128,10600/128,3800/128,7800/128,11800/128,4300/128,4400/128,7200/128,4100/128,3900/128,4000/128,4000/128,7300/128,7500/128	188,262,339,419,498,663,743,824,917,992,1065,1145,1227,1393,1473,1554,1643,1717,1791,1874,1954,2118,2196,2276	-	-	-	-
+blake3-servil-st	solo	IdleManyMessages	512	msg	16600/512,15100/512,15600/512,15800/512,14900/512,9800/512,15500/512,9700/512,14800/512,9600/512,9700/512,9800/512,16900/512,9800/512,9700/512,9600/512,9700/512,14600/512,9500/512,12700/512,9600/512,17000/512,9600/512,9600/512	204,279,356,435,514,588,758,840,932,1007,1080,1161,1242,1317,1489,1570,1659,1733,1808,1890,1970,2044,2212,2291	-	-	-	-
+blake3-servil-st	solo	IdleManyMessages	1024	msg	18300/1024,25900/1024,18500/1024,18300/1024,18400/1024,18700/1024,18400/1024,18400/1024,18600/1024,29500/1024,28900/1024,18400/1024,18500/1024,28100/1024,27600/1024,18300/1024,31100/1024,18300/1024,26000/1024,18200/1024,18300/1024,18400/1024,18300/1024,25800/1024	214,290,366,446,524,599,679,851,943,1017,1091,1172,1253,1328,1409,1580,1669,1743,1818,1900,1981,2055,2133,2302	-	-	-	-
+blake3-servil-st	solo	BriefIdleOneMessage	1536 B	B	4700/3072,4700/3072,4700/3072,3800/3072,3200/3072,4100/3072,4800/3072,4700/3072,4700/3072,4800/3072,4700/3072,4700/3072,4600/3072,4000/3072,4200/3072,4700/3072,3200/3072,3300/3072,3200/3072,4900/3072,4800/3072,4800/3072,4700/3072,4600/3072	19,21,23,25,26,28,30,31,33,35,36,38,40,42,43,45,47,48,50,52,53,55,57,58	-	-	-	-
+blake3-servil-mt	solo	IdleOneMessage	1536 B	B	9200/3072,24600/3072,5000/3072,9500/3072,9800/3072,16800/3072,9800/3072,16800/3072,9700/3072,9400/3072,8000/3072,15100/3072,10000/3072,9900/3072,53000/3072,49500/3072,8800/3072,9600/3072,4900/3072,5000/3072,8400/3072,4800/3072,10100/3072,14500/3072	152,225,393,471,551,625,706,786,879,954,1118,1199,1279,1355,1435,1516,1607,1681,1847,1927,2007,2081,2159,2239	-	-	-	-
+blake3-servil-mt	solo	IdleOneMessage	4470 B	B	3900/4470,4400/4470,4400/4470,10600/4470,10900/4470,3800/4470,3800/4470,13900/4470,11500/4470,3800/4470,11100/4470,3700/4470,10500/4470,10300/4470,3800/4470,13400/4470,3800/4470,3700/4470,3800/4470,10600/4470,3800/4470,3700/4470,3800/4470,3800/4470	178,252,329,408,577,652,733,812,906,982,1054,1134,1306,1381,1462,1542,1633,1706,1781,1863,2034,2107,2185,2265	-	-	-	-
