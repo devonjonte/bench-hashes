@@ -650,6 +650,9 @@ pub(crate) fn regress_run(
     let stderr_path = directory.join("stderr.txt");
     let stderr = fs::File::create(&stderr_path).unwrap();
     let mut command = std::process::Command::new(exe);
+    // Only the supervising process diagnoses the windows regress judges.
+    #[cfg(windows)]
+    command.env_remove("CLOCKS_BUSY_PROCESSES");
     match pin {
         Some(cpu) => command.env(PIN_CPU_VARIABLE, cpu.to_string()),
         None => command.env_remove(PIN_CPU_VARIABLE),

@@ -86,6 +86,20 @@ work when it already holds files. Keep driver logs beside it. A probe without
 `--keep` uses a disposable cache. A failed final probe comparison returns failure
 to its caller, while valid speed readings remain a survey without a gate verdict.
 
+### Identifying background load on 64-bit Windows
+
+For a diagnostic run, set `CLOCKS_BUSY_PROCESSES=1` in the environment
+of `bench-hashes regress` or `check`. Busy-window warnings on stderr
+then name up to three processes by executable name and PID, ranked by
+CPU time gained between snapshots at the window boundaries. Keep these
+logs private. The reading excludes the supervisor and its process tree.
+Short-lived processes, inaccessible records and kernel activity can leave
+load unexplained. A missing snapshot leaves the ordinary warning intact.
+
+The supervisor does the extra work. Use the default setting for release
+measurements until paired same-code runs establish the diagnostic cost.
+The load threshold and whole-pair retry rule apply in both modes.
+
 ### When a check reads a cell slower
 
 There is no rule for this, on purpose (Zooko, November 12, 2026: goals,

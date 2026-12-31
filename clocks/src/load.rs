@@ -180,14 +180,25 @@ fn between(from: Reading, to: Reading) -> Window {
     Window { start_ns: from.at_ns, end_ns: to.at_ns, other_milli_cpus: milli(other_ns), steal_milli_cpus: milli(steal_ns) }
 }
 
+#[cfg(any(all(windows, target_pointer_width = "64"), test))]
+mod win_processes;
+
 struct State {
+    #[cfg(all(windows, target_pointer_width = "64"))]
+    processes: win_processes::History,
     last: Option<Reading>,
     /// The reading the last closed window started at, until a tail joins it.
     last_start: Option<Reading>,
     windows: Vec<Window>,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { last: None, last_start: None, windows: Vec::new() });
+static STATE: Mutex<State> = Mutex::new(State {
+    #[cfg(all(windows, target_pointer_width = "64"))]
+    processes: win_processes::History::new(),
+    last: None,
+    last_start: None,
+    windows: Vec::new(),
+});
 /// The [`now_ns`] at which the next tick reads the machine; u64::MAX where
 /// the platform gives no CPU times.
 static DUE_NS: AtomicU64 = AtomicU64::new(0);
@@ -205,7 +216,10 @@ fn close(state: &mut State, least_ns: u64) {
             push(state, between(last, reading));
             state.last_start = Some(last);
         }
-        None => {}
+        None => {
+            #[cfg(all(windows, target_pointer_width = "64"))]
+            state.processes.record(reading.at_ns, None);
+        }
     }
     state.last = Some(reading);
     DUE_NS.store(reading.at_ns + WINDOW_NS, Ordering::Relaxed);
@@ -213,7 +227,10 @@ fn close(state: &mut State, least_ns: u64) {
 
 /// Add a window, reporting it on stderr when busy.
 fn push(state: &mut State, window: Window) {
+    #[cfg(all(windows, target_pointer_width = "64"))]
+    let top = state.processes.record(window.end_ns, window.busy().then_some(window.start_ns));
     if window.busy() {
+        #[cfg(not(all(windows, target_pointer_width = "64")))]
         let top = imp::busiest(window.end_ns - window.start_ns);
         let top = if top.is_empty() { String::new() } else { format!(" (the busiest: {top})") };
         eprintln!("clocks: {}{top}; measurements in that time may read slower than this machine runs", describe_window(&window));
@@ -464,6 +481,7 @@ pub fn describe(windows: &[Window]) -> String {
 
 #[cfg(target_os = "linux")]
 mod imp {
+    pub(super) use super::linux::*;
     use std::collections::HashMap;
 
     /// CPU times in ticks, all CPUs summed: the machine's busy time (user,
@@ -519,9 +537,25 @@ mod imp {
         procs.iter().filter(|&(&pid, _)| !ours(me, pid, procs)).map(|(_, p)| p.user + p.system).sum()
     }
 
+    use super::ranking::took_most;
+
+    /// The three processes that took the most CPU time between the last two
+    /// readings, over `window_ns`: "kswapd0 1.20 CPUs, python3 0.40 CPUs".
+    pub fn busiest(window_ns: u64) -> String {
+        let last = LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        super::ranking::describe_busiest(&last.1, window_ns, ticks_per_second())
+    }
+
+    static LAST: std::sync::Mutex<(Option<HashMap<u32, (String, u64)>>, Vec<(String, u64)>)> = std::sync::Mutex::new((None, Vec::new()));
+}
+
+#[cfg(any(target_os = "linux", all(windows, target_pointer_width = "64"), test))]
+mod ranking {
+    use std::collections::HashMap;
+
     /// The three processes that took the most CPU time from one reading to
     /// the next, the most first, those that took none left out.
-    pub(super) fn took_most(was: &HashMap<u32, (String, u64)>, now: &HashMap<u32, (String, u64)>) -> Vec<(String, u64)> {
+    pub(super) fn took_most<K: Eq + std::hash::Hash>(was: &HashMap<K, (String, u64)>, now: &HashMap<K, (String, u64)>) -> Vec<(String, u64)> {
         let mut took: Vec<(String, u64)> =
             now.iter().filter_map(|(pid, (name, t))| Some((name.clone(), t.checked_sub(was.get(pid)?.1)?))).filter(|(_, d)| *d > 0).collect();
         took.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
@@ -529,31 +563,21 @@ mod imp {
         took
     }
 
-    /// Each other process's CPU time at the last reading (name, ticks), and
-    /// the three that took the most since the reading before it (name,
-    /// ticks): what a busy window names (BLAKE3 #142's reviews on
-    /// bench-hashes #98: a 112-CPU machine's busy windows, unexplained).
-    static LAST: std::sync::Mutex<(Option<HashMap<u32, (String, u64)>>, Vec<(String, u64)>)> = std::sync::Mutex::new((None, Vec::new()));
-
-    /// The three processes that took the most CPU time between the last two
-    /// readings, over `window_ns`: "kswapd0 1.20 CPUs, python3 0.40 CPUs".
-    pub fn busiest(window_ns: u64) -> String {
-        let last = LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        describe_busiest(&last.1, window_ns, ticks_per_second())
-    }
-
     /// `took` (name, ticks) over `window_ns`, each as CPUs: "kswapd0 1.20
     /// CPUs, python3 0.40 CPUs".
     pub(super) fn describe_busiest(took: &[(String, u64)], window_ns: u64, ticks_per_second: u64) -> String {
-        let ns = |ticks: u64| ticks * 1_000_000_000 / ticks_per_second;
+        let ns = |ticks: u64| u128::from(ticks) * 1_000_000_000 / u128::from(ticks_per_second);
         took.iter()
-            .map(|(name, t)| {
-                format!("{name} {} CPUs", super::cpus(u64::try_from(u128::from(ns(*t)) * 1000 / u128::from(window_ns.max(1))).unwrap_or(u64::MAX)))
-            })
+            .map(|(name, t)| format!("{name} {} CPUs", super::cpus(u64::try_from(ns(*t) * 1000 / u128::from(window_ns.max(1))).unwrap_or(u64::MAX))))
             .collect::<Vec<_>>()
             .join(", ")
     }
+}
 
+#[cfg(target_os = "linux")]
+mod linux {
+    use super::imp::{ticks_per_second, CpuTimes};
+    use std::collections::HashMap;
     /// One process, as its /proc/PID/stat gives it.
     #[derive(Clone, Debug, PartialEq, Eq)]
     pub(super) struct Proc {
@@ -597,7 +621,7 @@ mod imp {
     /// listed: /proc shows the whole machine, not a PID namespace's few. A
     /// reading costs 0.24 ms on the EPYC 9255's 574 processes, once a
     /// window, outside timed intervals.
-    fn scan() -> Option<(HashMap<u32, Proc>, bool)> {
+    pub(super) fn scan() -> Option<(HashMap<u32, Proc>, bool)> {
         let mut kernel = KERNEL_THREADS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let kernel = kernel.get_or_insert_with(Default::default);
         let mut listed = std::collections::HashSet::new();
@@ -812,6 +836,7 @@ mod imp {
         (busy_ns.saturating_sub(own[0].saturating_add(own[1])), 0)
     }
 
+    #[cfg(target_pointer_width = "32")]
     pub fn busiest(_: u64) -> String {
         String::new()
     }
@@ -1004,10 +1029,10 @@ mod tests {
         let at = |pairs: &[(u32, &str, u64)]| pairs.iter().map(|&(pid, n, t)| (pid, (n.to_string(), t))).collect::<std::collections::HashMap<_, _>>();
         let was = at(&[(1, "init", 10), (20, "other", 10), (21, "busy", 100), (22, "gone", 5)]);
         let now = at(&[(1, "init", 10), (20, "other", 40), (21, "busy", 300), (23, "new", 50), (24, "a", 60), (25, "b", 60)]);
-        let took = imp::took_most(&was, &now);
+        let took = ranking::took_most(&was, &now);
         assert_eq!(took, vec![("busy".to_string(), 200), ("other".to_string(), 30)], "the most first; init took none, gone and new have no two readings");
-        assert_eq!(imp::describe_busiest(&took, 1_000_000_000, 100), "busy 2.00 CPUs, other 0.30 CPUs");
-        assert_eq!(imp::describe_busiest(&[], 1_000_000_000, 100), "");
+        assert_eq!(ranking::describe_busiest(&took, 1_000_000_000, 100), "busy 2.00 CPUs, other 0.30 CPUs");
+        assert_eq!(ranking::describe_busiest(&[], 1_000_000_000, 100), "");
     }
 
     /// This process's tree is ours; a sibling, and init, are not.
