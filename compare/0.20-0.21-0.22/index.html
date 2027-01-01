@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BLAKE3-Servil 0.22.0 vs 0.21.0 vs 0.20.0 + Commonware + blake3 1.8.9 + SHA-256 + SHA3-256</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; max-width: 860px; margin: 2.5rem auto; padding: 0 1.25rem; color: #1c1917; background: #fafaf9; line-height: 1.5; }
+  h1 { font-size: 1.5rem; margin-bottom: .35rem; }
+  p.sub { color: #57534e; margin-top: 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .9rem; margin: 1.5rem 0; }
+  a.card { display: block; padding: 1rem 1.1rem; background: #fff; border: 1px solid #e7e5e4; border-radius: 10px; text-decoration: none; color: inherit; transition: border-color .15s, box-shadow .15s; }
+  a.card:hover { border-color: #7c3aed; box-shadow: 0 2px 10px rgba(124,58,237,.08); }
+  .card h2 { font-size: 1.05rem; margin: 0 0 .25rem; color: #7c3aed; }
+  .card .meta { font-size: .85rem; color: #57534e; }
+  .pending { padding: 1rem 1.1rem; background: #f5f5f4; border: 1px dashed #d6d3d1; border-radius: 10px; color: #78716c; }
+  .pending h2 { font-size: 1.05rem; margin: 0 0 .25rem; }
+  .legend { font-size: .88rem; color: #44403c; background: #fff; border: 1px solid #e7e5e4; border-radius: 10px; padding: .85rem 1.1rem; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: .8rem; font-weight: 600; margin: 2px 4px 2px 0; color: #fff; }
+</style>
+</head>
+<body>
+<h1>BLAKE3-Servil 0.22.0 vs 0.21.0 vs 0.20.0 &amp; Peer Implementations</h1>
+<p class="sub">Fresh back-to-back quiet measurements on dedicated timing hardware. Each contender can be toggled on or off individually inside every machine's map; click any chart to zoom.</p>
+
+<div class="legend">
+  <strong>Toggleable contenders (default on):</strong><br>
+  <span class="pill" style="background:#7c3aed">BLAKE3-Servil 0.22.0 st/mt (68559f26)</span>
+  <span class="pill" style="background:#16a34a">BLAKE3-Servil 0.21.0 st/mt (77d512d3)</span>
+  <span class="pill" style="background:#ca8a04">BLAKE3-Servil 0.20.0 st/mt (b11ce5e5)</span>
+  <span class="pill" style="background:#0d9488">Commonware BLAKE3 2026.12.0 st/mt</span>
+  <span class="pill" style="background:#2563eb">blake3 crate (1.8.9 / 1.8.7) st/mt</span>
+  <span class="pill" style="background:#e07a45">SHA-256 (sha2)</span>
+  <span class="pill" style="background:#db2777">SHA3-256 (sha3)</span>
+</div>
+
+<div class="grid">
+  <a class="card" href="x86-9700x.html">
+    <h2>AMD Ryzen 7 9700X (Zen 5)</h2>
+    <div class="meta">Linux · 8C/16T AVX-512 · 0.00 CPUs load · blake3 1.8.9 + Commonware 2026.12.0 · LIVE</div>
+  </a>
+  <div class="pending"><h2>AMD EPYC 9255 (Zen 5)</h2><div class="meta">Running back-to-back 0.22.0 + 0.21.0 + 0.20.0…</div></div>
+  <div class="pending"><h2>2× AMD EPYC 7443 (Zen 3 AVX2)</h2><div class="meta">Running back-to-back 0.22.0 + 0.21.0 + 0.20.0…</div></div>
+  <div class="pending"><h2>Intel Xeon Gold 6330 (Ice Lake)</h2><div class="meta">Running back-to-back 0.22.0 + 0.21.0 + 0.20.0…</div></div>
+  <div class="pending"><h2>Apple M6 (SME2)</h2><div class="meta">Running back-to-back 0.22.0 + 0.21.0 + 0.20.0…</div></div>
+  <div class="pending"><h2>Apple M4 Max (SME2)</h2><div class="meta">Running back-to-back 0.22.0 + 0.21.0 + 0.20.0…</div></div>
+  <div class="pending"><h2>Windows 11 Ryzen 9 3900X (zeus)</h2><div class="meta">Queued after active cumulative check + SysMain pause…</div></div>
+</div>
+</body>
+</html>
