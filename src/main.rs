@@ -5488,12 +5488,11 @@ fn hash_messages(
     {
         let blocks = servil_blocks_msg(blocks.unwrap_or_else(|| servil_blocks(input)), message_len);
         if algorithm == Algorithm::Blake3ServilMt {
-            run_hash_multithreaded_loop(
-                blake3_servil::throughput::hash_multithreaded,
-                blocks,
-                iterations,
-                consume,
-            );
+            #[cfg(servil_hash_blocks_mt)]
+            let hash_mt = blake3_servil::throughput::hash_blocks_multithreaded;
+            #[cfg(not(servil_hash_blocks_mt))]
+            let hash_mt = blake3_servil::throughput::hash_multithreaded;
+            run_hash_multithreaded_loop(hash_mt, blocks, iterations, consume);
         } else {
             for _ in 0..iterations {
                 let hash = blake3_servil::throughput::hash_blocks(
@@ -6626,11 +6625,11 @@ fn hash_lent(
             let bytes = blake3_servil::throughput::Block::bytes_mut(&mut block_buf);
             bytes[..len].copy_from_slice(black_box(msg));
             let hash = if algorithm == Algorithm::Blake3ServilMt {
-                call_hash_multithreaded_lent(
-                    blake3_servil::throughput::hash_multithreaded,
-                    &mut block_buf,
-                    len,
-                )
+                #[cfg(servil_hash_blocks_mt)]
+                let hash_mt = blake3_servil::throughput::hash_blocks_multithreaded;
+                #[cfg(not(servil_hash_blocks_mt))]
+                let hash_mt = blake3_servil::throughput::hash_multithreaded;
+                call_hash_multithreaded_lent(hash_mt, &mut block_buf, len)
             } else {
                 let blocks = blake3_servil::throughput::Blocks::from_mut(&mut block_buf, len);
                 blake3_servil::throughput::hash_blocks(
